@@ -4,7 +4,9 @@ Perch is a Windows desktop workspace that organizes running apps into a customiz
 
 ## Run
 
-On Windows x64, install Visual Studio 2022 Build Tools with **Desktop development with C++**, a Windows SDK, and **C++ CMake tools for Windows**, plus the .NET 8 or newer SDK. Then run:
+On Windows x64, install Visual Studio 2022 Build Tools with **Desktop development with C++**, a Windows SDK, and **C++ CMake tools for Windows**, plus the .NET 8 or newer SDK.
+
+**Perch must be run as administrator.** Open PowerShell or Windows Terminal using **Run as administrator**, navigate to this directory, then run:
 
 ```powershell
 .\launch-perch.cmd
