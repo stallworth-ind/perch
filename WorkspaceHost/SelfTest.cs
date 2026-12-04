@@ -183,6 +183,7 @@ internal static class SelfTest
             ui.RunPanelResizeSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunOptionalToolsSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunOmniDockSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
+            ui.RunOmniTerminalSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             Require(Native.SendMessageTimeout(foreign, 0x8003, 1, 0, 2, 1000, out _) != 0,
                 "Enable foreign-window placement rewrite fixture");
             try

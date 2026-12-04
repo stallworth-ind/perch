@@ -34,7 +34,7 @@ public partial class App : Application
             try
             {
                 foreach (var size in new[] { (520, 260), (1380, 840) })
-                foreach (var page in new[] { (0, false, "processes"), (1, false, "connections"), (1, true, "history") })
+                foreach (var page in new[] { (0, false, "processes"), (1, false, "connections"), (1, true, "history"), (2, false, "terminal") })
                 {
                     using var dashboard = new OmniDashboardView();
                     dashboard.PrepareLayoutPreview(page.Item1, page.Item2);

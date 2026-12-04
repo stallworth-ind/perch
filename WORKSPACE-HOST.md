@@ -99,9 +99,11 @@ After building, the executable is `WorkspaceHost\bin\Release\net8.0-windows\Work
 ## Optional Tools defaults (Prototype 0.10)
 
 - **02 · Omni** automatically runs and docks the native Omni watch monitor in Tools tile 02.
-- **03 · Git Bash** automatically fills Tools tile 03.
+- **Git Bash** automatically docks in Omni's **Terminal** tab when Omni is available. Otherwise it fills Tools tile 03.
 
 Both options are enabled by default, including when loading an older profile that has no optional-tool settings. Uncheck either option to disable it. Save the profile to retain those choices. Tools tile 01 remains available for any app, such as Picture-in-Picture. Optional defaults require a panel named Tools with the relevant tile; they do not add rows or change your layout.
+
+The Terminal tab shares Omni's panel with Processes and Network / ads. Switching tabs preserves the shell session. An existing automatic Git Bash tile assignment moves into Terminal, freeing its old tile; manual tile assignments stay in place. **Release** in Terminal returns the shell to the desktop and pauses automatic redocking. **Open Git Bash** or **Load optional tools** docks it again. Disabling Git Bash, releasing Omni, releasing all apps, or closing Perch returns the shell without terminating it. Pausing Omni's process sampling leaves the shell usable. If multiple unassigned Git Bash windows exist, leave one available and retry Open Git Bash, or assign one manually to a tile.
 
 Omni owns one dedicated watch process and a WPF output view. It does not adopt or terminate monitors already running in another terminal. Git Bash continues to reuse a unique matching running window, or opens Git Bash and waits up to ten seconds for its window. It is identified by its Git-installed mintty executable or an explicit Git Bash terminal title, so unrelated terminals are not automatically selected. If multiple matching windows exist, assign one manually. Git Bash launch searches standard Git installations and Git directories on PATH; for other installations, open it manually and assign its window.
 

@@ -16,6 +16,7 @@ internal sealed class OmniDashboardView : UserControl, IDisposable
     private readonly ComboBox scope;
     private readonly TextBox search;
     private readonly TabControl tabs = new();
+    internal OmniTerminalView Terminal { get; } = new();
     private readonly ComboBox selector;
     private bool syncingSelector;
     private readonly HashSet<(uint, ulong)> watched = new();
@@ -74,8 +75,10 @@ internal sealed class OmniDashboardView : UserControl, IDisposable
         this.assignedApplications = assignedApplications ?? (() => new Dictionary<uint, string>());
         var root = new DockPanel { Background = new SolidColorBrush(Color.FromRgb(16, 23, 34)) };
         summary = new TextBlock { Text = "OMNI \u00b7 Ready", Foreground = Brushes.LightSteelBlue, Margin = new Thickness(7, 5, 7, 5), TextTrimming = TextTrimming.CharacterEllipsis };
-        DockPanel.SetDock(summary, Dock.Top);
-        root.Children.Add(summary);
+        var summaryBorder = new Border { Child = summary, BorderBrush = (Brush)FindResource("OmniBorder"),
+            BorderThickness = new Thickness(0, 0, 0, 1) };
+        DockPanel.SetDock(summaryBorder, Dock.Top);
+        root.Children.Add(summaryBorder);
         var filters = new DockPanel { Margin = new Thickness(3) };
         scope = new ComboBox { ItemsSource = new[] { "All processes", "Assigned applications", "Selected processes" }, SelectedIndex = 0, MinWidth = 135 };
         DockPanel.SetDock(scope, Dock.Left); filters.Children.Add(scope);
@@ -108,14 +111,34 @@ internal sealed class OmniDashboardView : UserControl, IDisposable
         processPanel.Children.Add(filters);
         processPanel.Children.Add(detail);
         processPanel.Children.Add(table);
-        tabs.Items.Add(new TabItem { Header = "Processes", Content = processPanel });
+        tabs.Items.Add(new TabItem { Header = "Processes" });
         var networkPanel = new DockPanel();
         selector = new ComboBox { DisplayMemberPath = "Name", Margin = new Thickness(3), ToolTip = "Select a process in the Processes tab or here" };
         DockPanel.SetDock(selector, Dock.Top); networkPanel.Children.Add(selector);
         networkPanel.Children.Add(network);
         selector.SelectionChanged += (_, _) => { if (!syncingSelector && selector.SelectedItem is Row row) table.SelectedItem = table.Items.Cast<Row>().FirstOrDefault(r => r.Pid == row.Pid && r.Sample.Identity.CreatedFileTime == row.Sample.Identity.CreatedFileTime); };
-        tabs.Items.Add(new TabItem { Header = "Network / ads", Content = networkPanel });
-        root.Children.Add(tabs);
+        tabs.Items.Add(new TabItem { Header = "Network / ads" });
+        tabs.Items.Add(new TabItem { Header = "Terminal" });
+        // Keep every pane in the visual tree. Replacing TabControl.Content can
+        // destroy an HwndHost's native anchor and release the live shell.
+        tabs.Height = 28;
+        var tabsBorder = new Border { Child = tabs, BorderBrush = (Brush)FindResource("OmniBorder"),
+            BorderThickness = new Thickness(0, 0, 0, 1) };
+        DockPanel.SetDock(tabsBorder, Dock.Top);
+        root.Children.Add(tabsBorder);
+        var panes = new Grid();
+        panes.Children.Add(processPanel);
+        panes.Children.Add(networkPanel);
+        panes.Children.Add(Terminal);
+        void SelectPane()
+        {
+            for (int i = 0; i < panes.Children.Count; i++)
+                ((UIElement)panes.Children[i]).Visibility = i == tabs.SelectedIndex ? Visibility.Visible : Visibility.Hidden;
+        }
+        tabs.SelectionChanged += (_, e) => { if (e.Source == tabs) SelectPane(); };
+        tabs.SelectedIndex = 0;
+        SelectPane();
+        root.Children.Add(panes);
         Content = root;
         scope.SelectionChanged += (_, _) => ApplyFilter();
         search.TextChanged += (_, _) => ApplyFilter();
@@ -132,6 +155,9 @@ internal sealed class OmniDashboardView : UserControl, IDisposable
         StateChanged?.Invoke();
         _ = RefreshAsync();
     }
+
+    internal void SelectTerminal() { tabs.SelectedIndex = 2; UpdateLayout(); }
+    internal void SelectProcesses() { tabs.SelectedIndex = 0; UpdateLayout(); }
 
     public void Pause()
     {
@@ -230,7 +256,8 @@ internal sealed class OmniDashboardView : UserControl, IDisposable
 
     internal void VerifyLayoutViewport(int tab)
     {
-        if (tab == 1) network.VerifyViewport();
+        if (tab == 2) Terminal.VerifyViewport();
+        else if (tab == 1) network.VerifyViewport();
         else if (table.ActualHeight < 90 || table.Columns.Sum(c => c.ActualWidth) > table.ActualWidth + 1)
             throw new Exception("Compact process layout hides rows or requires horizontal scrolling.");
     }
@@ -275,6 +302,8 @@ internal sealed class OmniDashboardView : UserControl, IDisposable
 
     public void Dispose()
     {
+        if (disposed) return;
+        Terminal.Dispose();
         disposed = true;
         IsRunning = false;
         generation++;

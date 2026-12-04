@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     bool closing;
     int layoutGeneration;
     bool omniAutoPaused;
+    readonly HashSet<OmniDashboardView> openingTerminals = new();
     string? profilePath;
     bool OmniRunning => cells.Any(c => c.OmniView?.IsRunning == true);
     HealthWindow? healthWindow;
@@ -245,7 +246,7 @@ public partial class MainWindow : Window
         if (WindowList is null || Filter is null)
             return;
         var query = Filter.Text;
-        WindowList.ItemsSource = windows.Where(w => !cells.Any(c => c.Surface.Lease?.Window.Handle == w.Handle) && (w.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || w.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
+        WindowList.ItemsSource = windows.Where(w => !HostedWindows().Any(app => app.Handle == w.Handle) && (w.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || w.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
     void DragStart(object s, MouseButtonEventArgs e) => dragOrigin = e.GetPosition(WindowList);
@@ -523,6 +524,11 @@ public partial class MainWindow : Window
             return;
         profile.UseOmni = DefaultOmni.IsChecked == true;
         profile.UseGitBash = DefaultGitBash.IsChecked == true;
+        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
+        {
+            if (!profile.UseGitBash) view.Terminal.Release();
+            else view.Terminal.ResumeAutomaticLoading();
+        }
         omniAutoPaused = false;
         pauseOptionalTools = false;
 
@@ -538,6 +544,8 @@ public partial class MainWindow : Window
 
     void LoadOptionalTools(object sender, RoutedEventArgs e)
     {
+        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
+            view.Terminal.ResumeAutomaticLoading();
         omniAutoPaused = false;
         pauseOptionalTools = false;
         QueueOptionalTools();
@@ -571,6 +579,12 @@ public partial class MainWindow : Window
                     return;
                 if (!DefaultTools.Enabled(profile, tool))
                     continue;
+                if (tool == DefaultToolKind.GitBash && cells.Select(c => c.OmniView).OfType<OmniDashboardView>().FirstOrDefault() is { } dashboard)
+                {
+                    if (!dashboard.Terminal.AutoPaused)
+                        await OpenOmniTerminalAsync(dashboard);
+                    continue;
+                }
                 var cell = cells.FirstOrDefault(c => c.Panel.Name.Equals("Tools", StringComparison.OrdinalIgnoreCase) &&
                     c.Index == DefaultTools.Slot(tool));
                 if (cell == null)
@@ -599,7 +613,7 @@ public partial class MainWindow : Window
                         continue;
                     }
                     List<WindowInfo> Candidates() => Native.Windows()
-                        .Where(w => DefaultTools.Matches(tool, w) && !cells.Any(c => c.Surface.Lease?.Window.Handle == w.Handle))
+                        .Where(w => DefaultTools.Matches(tool, w) && !HostedWindows().Any(app => app.Handle == w.Handle))
                         .ToList();
 
                     var candidates = Candidates();
@@ -661,10 +675,67 @@ public partial class MainWindow : Window
         cell.Panel.Assignments[cell.Index].DefaultTool = tool;
     }
 
+    IEnumerable<WindowInfo> HostedWindows() => cells.Select(c => c.Surface.Lease?.Window)
+        .Concat(cells.Select(c => c.OmniView?.Terminal.Window)).OfType<WindowInfo>();
+
+    async Task OpenOmniTerminalAsync(OmniDashboardView dashboard)
+    {
+        if (dashboard.Terminal.Window != null || !openingTerminals.Add(dashboard)) return;
+        int generation = layoutGeneration;
+        bool Current() => !closing && generation == layoutGeneration && profile.UseGitBash &&
+            !pauseOptionalTools && cells.Any(c => c.OmniView == dashboard);
+        dashboard.Terminal.SetBusy(true);
+        try
+        {
+            if (!Current()) return;
+            // Move only an automatic Git Bash assignment. Manual tiles remain owned
+            // by their user even when the optional tools are reloaded.
+            var previous = cells.FirstOrDefault(c => c.Surface.Lease != null &&
+                c.Panel.Assignments.TryGetValue(c.Index, out var a) && a.DefaultTool == DefaultToolKind.GitBash);
+            List<WindowInfo> Candidates() => Native.Windows().Where(w => DefaultTools.Matches(DefaultToolKind.GitBash, w) &&
+                !HostedWindows().Any(app => app.Handle == w.Handle)).ToList();
+            WindowInfo? window = previous?.Surface.Lease?.Window;
+            if (window == null)
+            {
+                var candidates = Candidates();
+                if (candidates.Count == 0)
+                {
+                    DefaultTools.Launch(DefaultToolKind.GitBash);
+                    var deadline = DateTime.UtcNow.AddSeconds(10);
+                    while (candidates.Count == 0 && DateTime.UtcNow < deadline)
+                    {
+                        await Task.Delay(200);
+                        if (!Current()) return;
+                        candidates = Candidates();
+                    }
+                }
+                if (candidates.Count != 1)
+                    throw new InvalidOperationException(candidates.Count == 0 ? "Git Bash is not available yet. Retry Open Git Bash." :
+                        "Multiple Git Bash windows found. Leave one unassigned Git Bash window open, then retry.");
+                window = candidates[0];
+            }
+            if (!Current()) return;
+            dashboard.SelectTerminal();
+            if (previous != null) Release(previous, true);
+            dashboard.Terminal.Attach(window);
+            Refresh();
+            Status.Text = "Git Bash is docked in Omni's Terminal tab.";
+        }
+        catch (Exception error)
+        {
+            if (Current()) dashboard.Terminal.ShowError(error.Message);
+        }
+        finally
+        {
+            openingTerminals.Remove(dashboard);
+            if (cells.Any(c => c.OmniView == dashboard)) dashboard.Terminal.SetBusy(false);
+        }
+    }
+
     IReadOnlyDictionary<uint, string> AssignedApplications()
     {
-        return cells.Where(c => c.Surface.Lease != null && Native.IsWindow(c.Surface.Lease.Window.Handle))
-            .Select(c => { var app = c.Surface.Lease!.Window; Native.GetWindowThreadProcessId(app.Handle, out var pid); return (pid, app.Title); })
+        return HostedWindows().Where(app => Native.IsWindow(app.Handle))
+            .Select(app => { Native.GetWindowThreadProcessId(app.Handle, out var pid); return (pid, app.Title); })
             .Where(a => a.pid != 0).GroupBy(a => a.pid)
             .ToDictionary(g => g.Key, g => string.Join(" / ", g.Select(a => a.Title).Distinct()));
     }
@@ -681,6 +752,13 @@ public partial class MainWindow : Window
         Release(cell, true);
         var view = new OmniDashboardView(image, AssignedApplications);
         cell.OmniView = view;
+        view.Terminal.OpenRequested += async () =>
+        {
+            pauseOptionalTools = false;
+            DefaultGitBash.IsChecked = true;
+            await OpenOmniTerminalAsync(view);
+        };
+        view.Terminal.Changed += () => FilterChanged(this, null!);
         view.StateChanged += UpdateWatchButton;
         ((Grid)cell.Surface.Parent).Children.Add(view);
         cell.Hint.Visibility = Visibility.Collapsed;
@@ -706,6 +784,8 @@ public partial class MainWindow : Window
 
     void Attach(Cell cell, WindowInfo window)
     {
+        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
+            if (view.Terminal.Window?.Handle == window.Handle) view.Terminal.Release();
         var other = cells.FirstOrDefault(c => c.Surface.Lease?.Window.Handle == window.Handle);
         if (other == cell)
             return;
@@ -869,6 +949,8 @@ public partial class MainWindow : Window
 
         Guard(() =>
         {
+            foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
+                view.Terminal.Reconcile();
             foreach (var cell in cells.Where(c => c.Surface.Lease is { IsNativeDock: true } or { KeepPassive: true } || expandedCells.ContainsKey(c)))
             {
                 if (Window.GetWindow(cell.Tile)?.WindowState != WindowState.Minimized)
@@ -1120,6 +1202,8 @@ public partial class MainWindow : Window
         Status.Text = $"Restored {attached}; unavailable or ambiguous: {missing}; failed: {errors.Count}. " + string.Join("; ", errors.Distinct());
         pauseOptionalTools = false;
         omniAutoPaused = false;
+        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
+            view.Terminal.ResumeAutomaticLoading();
         QueueOptionalTools();
     });
 
@@ -1392,6 +1476,67 @@ public partial class MainWindow : Window
         }
         finally { Release(cell, true); DefaultOmni.IsChecked = true; }
     }
+    internal void RunOmniTerminalSmokeTest(WindowInfo fixture)
+    {
+        var omni = cells.First(c => c.Panel.Name == "Tools" && c.Index == 1);
+        var git = cells.First(c => c.Panel.Name == "Tools" && c.Index == 2);
+        var originalStyle = Native.GetStyle(fixture.Handle, -16);
+        var originalOwner = Native.GetStyle(fixture.Handle, -8);
+        pauseOptionalTools = false;
+        DefaultGitBash.IsChecked = true;
+        try
+        {
+            AttachOmniTool(omni, "omni-terminal-no-such-process.exe");
+            var view = omni.OmniView!;
+            AttachDefaultTool(git, fixture, DefaultToolKind.GitBash);
+            OpenOmniTerminalAsync(view).GetAwaiter().GetResult(); // Existing fixture: no asynchronous launch.
+            var terminal = view.Terminal;
+            var lease = terminal.Surface.Lease;
+            var anchor = terminal.Surface.Handle;
+            if (terminal.Window?.Handle != fixture.Handle || git.Surface.Lease != null || git.Panel.Assignments.ContainsKey(git.Index))
+                throw new Exception("Automatic Git Bash assignment did not move into Omni's Terminal tab.");
+            if (Native.GetParent(fixture.Handle) != anchor || !terminal.IsVisible)
+                throw new Exception("Terminal shell is not hosted in its visible native surface.");
+            Native.GetWindowThreadProcessId(fixture.Handle, out var pid);
+            if (!AssignedApplications().ContainsKey(pid))
+                throw new Exception("Nested terminal was omitted from assigned application monitoring.");
+            for (int i = 0; i < 3; i++)
+            {
+                view.SelectProcesses();
+                Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+                if (Native.IsWindowVisible(fixture.Handle))
+                    throw new Exception("Terminal shell covers the Processes tab.");
+                view.SelectTerminal();
+                Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+                if (terminal.Surface.Lease != lease || terminal.Surface.Handle != anchor || !Native.IsWindowVisible(fixture.Handle))
+                    throw new Exception($"Tab switching recreated or lost the shell session: same lease={terminal.Surface.Lease == lease}, same anchor={terminal.Surface.Handle == anchor}, visible={Native.IsWindowVisible(fixture.Handle)}, surface visible={terminal.Surface.IsVisible}, terminal visible={terminal.IsVisible}, anchor style=0x{(long)Native.GetStyle(anchor, -16):X}, shell style=0x{(long)Native.GetStyle(fixture.Handle, -16):X}, parent=0x{Native.GetParent(fixture.Handle):X}, size={terminal.Surface.ActualWidth}x{terminal.Surface.ActualHeight}.");
+            }
+            TogglePlayer(omni);
+            ReturnPlayer(omni);
+            if (terminal.Surface.Lease != lease || terminal.Window?.Handle != fixture.Handle)
+                throw new Exception("Expanding Omni lost its terminal session.");
+            DefaultGitBash.IsChecked = false;
+            if (terminal.Window != null || Native.GetStyle(fixture.Handle, -16) != originalStyle || Native.GetStyle(fixture.Handle, -8) != originalOwner)
+                throw new Exception("Disabling Git Bash did not restore the nested shell to the desktop.");
+            DefaultGitBash.IsChecked = true;
+            view.SelectTerminal();
+            terminal.Attach(fixture);
+            terminal.Release();
+            if (!terminal.AutoPaused || !Native.IsWindow(fixture.Handle) || Native.GetParent(fixture.Handle) != originalOwner)
+                throw new Exception("Terminal Release did not pause redocking and preserve the shell.");
+            terminal.Attach(fixture);
+            ReleaseAll(this, new RoutedEventArgs());
+            if (!Native.IsWindow(fixture.Handle) || Native.GetStyle(fixture.Handle, -16) != originalStyle || Native.GetStyle(fixture.Handle, -8) != originalOwner)
+                throw new Exception("Release all did not safely restore the nested terminal.");
+        }
+        finally
+        {
+            Release(omni, true);
+            Release(git, true);
+            pauseOptionalTools = false;
+        }
+    }
+
     internal void RunNativeDockSmokeTest(WindowInfo fixture)
     {
         var dockFixture = fixture with

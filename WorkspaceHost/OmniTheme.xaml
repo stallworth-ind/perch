@@ -69,9 +69,12 @@
     <Style TargetType="TabItem">
         <Setter Property="Foreground" Value="#A9B9CE" /><Setter Property="Background" Value="{StaticResource OmniBackground}" />
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
-            <Border x:Name="Tab" Background="{TemplateBinding Background}" Padding="8,4" BorderThickness="0,0,0,2" BorderBrush="Transparent">
-                <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" />
-            </Border>
+            <Grid>
+                <Border x:Name="Tab" Background="{TemplateBinding Background}" Padding="8,4" BorderThickness="0,0,0,2" BorderBrush="Transparent">
+                    <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" />
+                </Border>
+                <Border HorizontalAlignment="Right" Width="1" Margin="0,5,0,5" Background="{StaticResource OmniBorder}" IsHitTestVisible="False" />
+            </Grid>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{StaticResource OmniText}" /><Setter TargetName="Tab" Property="Background" Value="{StaticResource OmniPanel}" /><Setter TargetName="Tab" Property="BorderBrush" Value="#63C5DA" /></Trigger>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#32465F" /></Trigger>
