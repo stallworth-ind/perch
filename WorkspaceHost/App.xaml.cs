@@ -1,0 +1,171 @@
+using System.Windows;
+using System.Windows.Threading;
+using System.Runtime.InteropServices;
+
+namespace WorkspaceHost;
+public partial class App : Application
+{
+    // Root the callback for the lifetime of the isolated input-test process.
+    Native.WindowProcedure? fixtureProcedure;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        if (e.Args.Contains("--menu-preview"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var preview = new MainWindow(false) { ShowInTaskbar = false, Opacity = 0 };
+            try
+            {
+                preview.Show();
+                preview.UpdateLayout();
+                preview.CaptureMenuPreview();
+            }
+            finally
+            {
+                preview.Close();
+            }
+            Shutdown();
+            return;
+        }
+        if (e.Args.Contains("--dashboard-layout-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try
+            {
+                foreach (var size in new[] { (520, 260), (1380, 840) })
+                foreach (var page in new[] { (0, false, "processes"), (1, false, "connections"), (1, true, "history") })
+                {
+                    using var dashboard = new OmniDashboardView();
+                    dashboard.PrepareLayoutPreview(page.Item1, page.Item2);
+                    var window = new Window { Content = dashboard, Width = size.Item1, Height = size.Item2, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Left = -10000, WindowStartupLocation = WindowStartupLocation.Manual };
+                    window.Show(); window.UpdateLayout();
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    window.UpdateLayout();
+                    dashboard.VerifyLayoutViewport(page.Item1);
+                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(size.Item1, size.Item2, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    bitmap.Render(dashboard);
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                    using (var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"omni-{page.Item3}-{size.Item1}.png"))) encoder.Save(file);
+                    window.Close();
+                }
+                Shutdown(0);
+            }
+            catch (Exception error) { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "omni-layout-test.txt"), error.ToString()); Shutdown(1); }
+            return;
+        }
+        if (e.Args.Contains("--network-self-test"))
+        {
+            try
+            {
+                NetworkProbe.VerifyLoopback();
+                var view = new NetworkDiagnosticsView();
+                view.VerifyTimeline();
+                var window = new Window { Content = view, Width = 800, Height = 400, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000 };
+                window.Show(); window.UpdateLayout();
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(800, 400, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(view);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using (var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "omni-network-preview.png"))) encoder.Save(file);
+                window.Close(); Shutdown(0);
+            }
+            catch (Exception error) { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "omni-network-test.txt"), error.ToString()); Shutdown(1); }
+            return;
+        }
+        if (e.Args.Contains("--health-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            RunHealthVerification();
+            return;
+        }
+        if (e.Args.Contains("--self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var result = SelfTest.Run();
+            Shutdown(result);
+            return;
+        }
+
+        if (e.Args.Length == 2 && e.Args[0] == "--fixture")
+        {
+            var h = Native.CreateWindowEx(0, "button", "Workspace test fixture", 0x00CF0000, 50, 60, 320, 240, 0, 0, 0, 0);
+            var previousProcedure = Native.GetStyle(h, -4);
+            int mouseDownCount = 0;
+            int mouseMoveCount = 0;
+            int placementCount = 0;
+            bool redirectPlacement = false;
+            fixtureProcedure = (window, message, wParam, lParam) =>
+            {
+                if (message == 0x8003)
+                {
+                    redirectPlacement = wParam != 0;
+                    return 1;
+                }
+                if (message == 0x0046 && redirectPlacement && Native.GetStyle(window, -8) != 0)
+                {
+                    // Model a foreign app rewriting the placement notification,
+                    // including the notifications generated by SetWindowRgn.
+                    var position = Marshal.PtrToStructure<Native.WindowPosition>(lParam);
+                    position.X -= 187;
+                    position.Y -= 169;
+                    position.Flags &= ~0x0002u;
+                    Marshal.StructureToPtr(position, lParam, false);
+                }
+                if (message == 0x8004)
+                    return placementCount;
+                if (message == 0x0047)
+                    placementCount++;
+                if (message == 0x0201)
+                    mouseDownCount++;
+                if (message == 0x0200)
+                    mouseMoveCount++;
+                if (message == 0x8001)
+                    return mouseDownCount;
+                if (message == 0x8002)
+                    return mouseMoveCount;
+                return Native.CallWindowProc(previousProcedure, window, message, wParam, lParam);
+            };
+            Native.WindowValue(h, -4, Marshal.GetFunctionPointerForDelegate(fixtureProcedure));
+            System.IO.File.WriteAllText(e.Args[1], h.ToString());
+            var timer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(30)
+            };
+            timer.Tick += (_, _) =>
+            {
+                Native.DestroyWindow(h);
+                Shutdown();
+            };
+            timer.Start();
+            return;
+        }
+
+        MainWindow = new MainWindow();
+        MainWindow.Show();
+    }
+
+    private async void RunHealthVerification()
+    {
+        var health = new HealthWindow(false) { ShowInTaskbar = false, Opacity = 0 };
+        int result = 0;
+        try
+        {
+            health.Show();
+            await health.VerifyLiveAsync();
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-omni-health-self-test.txt"),
+                "PASS: live read-only Omni snapshots rendered through the WPF health view and background polling; no instance control operations.");
+        }
+        catch (Exception error)
+        {
+            result = 1;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-omni-health-self-test.txt"), error.ToString());
+        }
+        finally
+        {
+            health.Close();
+        }
+        Shutdown(result);
+    }
+}

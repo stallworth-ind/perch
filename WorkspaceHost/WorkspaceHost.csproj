@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <UseWPF>true</UseWPF>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <PlatformTarget>x64</PlatformTarget>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="..\Omni\managed\OmniBackend.cs" Link="Omni\OmniBackend.cs" />
+    </ItemGroup>
+    <Target Name="CopyOmniRuntime" AfterTargets="Build">
+        <Copy SourceFiles="..\Omni\build\omni.dll;..\Omni\build\omni-monitor.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('..\Omni\build\omni.dll') And Exists('..\Omni\build\omni-monitor.exe')" />
+        <Warning Text="Omni health is unavailable until Omni\build.cmd has been run." Condition="!Exists('..\Omni\build\omni.dll') Or !Exists('..\Omni\build\omni-monitor.exe')" />
+    </Target>
+</Project>

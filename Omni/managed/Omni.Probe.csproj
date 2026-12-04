@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <PlatformTarget>x64</PlatformTarget>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+    <Target Name="RequireOmni" BeforeTargets="Build">
+        <Error Condition="!Exists('$(MSBuildProjectDirectory)\..\build\omni.dll')" Text="Build the native backend first: Omni\build.cmd" />
+    </Target>
+    <Target Name="CopyOmni" AfterTargets="Build">
+        <Copy SourceFiles="$(MSBuildProjectDirectory)\..\build\omni.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    </Target>
+</Project>

@@ -1,0 +1,66 @@
+<Window x:Class="WorkspaceHost.HealthWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Omni · Instance health" Width="1180" Height="740" MinWidth="860" MinHeight="520" Background="#101722" Foreground="#E8EEF7">
+    <Window.Resources>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#243249" />
+            <Setter Property="Foreground" Value="#EEF3FA" />
+            <Setter Property="Padding" Value="7" />
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style TargetType="DataGridRow">
+            <Setter Property="Foreground" Value="#E8EEF7" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#32465F" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="OMNI / INSTANCE HEALTH" FontSize="18" Margin="3,0,0,8" />
+            <TextBlock x:Name="Summary" Text="Waiting for the first sample…" TextWrapping="Wrap" Margin="3,0,0,8" />
+        </StackPanel>
+        <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+            <TextBlock Text="Diagnostics for" />
+            <ComboBox x:Name="Scope" Width="320" DisplayMemberPath="Label" SelectionChanged="ScopeChanged" />
+            <Button Content="Refresh now" Click="RefreshClicked" />
+            <Button Content="Copy health report" Click="CopyReport" />
+            <TextBlock Text="Updates every second · Memory in MiB · CPU 100% = one core" Foreground="#95A6BD" Margin="10,0,0,0" />
+        </WrapPanel>
+        <DataGrid x:Name="Players" Grid.Row="2" IsReadOnly="True" AutoGenerateColumns="False" SelectionMode="Single" SelectionUnit="FullRow" SelectionChanged="PlayerSelected" Background="#182232" RowBackground="#182232" AlternatingRowBackground="#1C2839" Foreground="#E8EEF7" BorderBrush="#334256" GridLinesVisibility="None" HeadersVisibility="Column" CanUserAddRows="False">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Instance" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="70" />
+                <DataGridTextColumn Header="Private RAM" Binding="{Binding PrivateRam}" Width="100" />
+                <DataGridTextColumn Header="Full WS" Binding="{Binding WorkingSet}" Width="90" />
+                <DataGridTextColumn Header="Shared WS" Binding="{Binding SharedRam}" Width="90" />
+                <DataGridTextColumn Header="Commit" Binding="{Binding Commit}" Width="95" />
+                <DataGridTextColumn Header="CPU %" Binding="{Binding Cpu}" Width="70" />
+                <DataGridTextColumn Header="Health" Binding="{Binding Status}" Width="190" />
+            </DataGrid.Columns>
+        </DataGrid>
+        <Grid Grid.Row="3" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="Details" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Background="#182232" Foreground="#E8EEF7" Text="Select an instance to inspect its health details." />
+            <ListBox x:Name="Events" Grid.Column="1" Background="#182232" Foreground="#E8EEF7" BorderBrush="#334256" Margin="8,3,0,3">
+                <ListBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="4" /></DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+        <TextBlock x:Name="HealthStatus" Grid.Row="4" Text="Read-only monitoring. No instances are launched, closed, or trimmed." Foreground="#95A6BD" Margin="3,10,0,0" TextWrapping="Wrap" />
+    </Grid>
+</Window>
