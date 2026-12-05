@@ -40,6 +40,14 @@ internal static class Native
     public delegate bool EnumProc(nint h, nint p);
 
     public delegate nint WindowProcedure(nint window, uint message, nint wParam, nint lParam);
+    public delegate void WinEventProcedure(nint hook, uint eventType, nint window, int objectId, int childId, uint thread, uint time);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint SetWinEventHook(uint eventMin, uint eventMax, nint module, WinEventProcedure callback, uint process, uint thread, uint flags);
+    [DllImport("user32.dll")]
+    public static extern bool UnhookWinEvent(nint hook);
+    [DllImport("user32.dll")]
+    public static extern void NotifyWinEvent(uint eventType, nint window, int objectId, int childId);
 
     [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
     public static extern nint CallWindowProc(nint procedure, nint window, uint message, nint wParam, nint lParam);
@@ -273,7 +281,7 @@ internal sealed class WindowLease
     bool regionApplied;
     bool released;
     bool releasing;
-    bool passiveStylesApplied;
+    bool resizing;
     readonly Func<Native.Rect>? screenBounds;
     Native.Rect? lastRequestedBounds;
     Native.Rect? lastActualBounds;
@@ -356,6 +364,16 @@ internal sealed class WindowLease
 
     public void Resize(nint container)
     {
+        // Native placement sends synchronous notifications that can reenter WPF
+        // layout. Finish the current placement before accepting another pass.
+        if (resizing) return;
+        resizing = true;
+        try { ResizeCore(container); }
+        finally { resizing = false; }
+    }
+
+    void ResizeCore(nint container)
+    {
         if (released || releasing || !Native.IsWindow(Window.Handle))
             return;
         MaintainPassivePolicy();
@@ -404,6 +422,8 @@ internal sealed class WindowLease
                 PlacementDiagnostics = $"Tile: {screen}; inset: {headerInset}; actual window: {applied}; flags: 0x{flags:X}.";
                 if (applied.Left != screen.Left || applied.Top != screen.Top - headerInset)
                 {
+                    lastRequestedBounds = null;
+                    lastActualBounds = null;
                     // Never leave an incorrectly placed native window covering
                     // the toolbar or another tile while reporting success.
                     var safeClip = Native.CreateRectRgn(screen.Left - applied.Left, screen.Top - applied.Top,
@@ -535,46 +555,32 @@ internal sealed class WindowLease
             if (!IsNativeDock)
             {
                 Native.Parent(Window.Handle, originallyChild ? parent : 0);
-                Native.Style(Window.Handle, style);
             }
             if (!originallyChild && Native.GetStyle(Window.Handle, -8) != originalOwner)
                 Native.WindowValue(Window.Handle, -8, originalOwner);
             // Remove the tile crop before restoring desktop geometry. Native apps
             // can rebuild custom title bars in response to placement notifications.
             if (regionApplied)
-            {
-                nint restored = 0;
-                if (originalRegion != 0)
-                {
-                    restored = Native.CreateRectRgn(0, 0, 0, 0);
-                    if (restored == 0 || Native.CombineRgn(restored, originalRegion, 0, 5) == 0)
-                    {
-                        if (restored != 0)
-                            Native.DeleteObject(restored);
-                        throw new InvalidOperationException("Could not restore the player's original window region.");
-                    }
-                }
-                if (Native.SetWindowRgn(Window.Handle, restored, true) == 0)
-                {
-                    if (restored != 0)
-                        Native.DeleteObject(restored);
-                    throw new InvalidOperationException("Could not restore the player's original window region.");
-                }
-                regionApplied = false;
-            }
+                RestoreOriginalRegion();
+            // Native apps can change their own frame styles while expanded too.
+            // Restore the snapshot for both hosting modes, not just child windows.
+            Native.Style(Window.Handle, style);
+            Native.WindowValue(Window.Handle, -20, (nint)originalExtendedStyle);
             Native.Check(Native.SetWindowPos(Window.Handle, 0, rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top, 0x0034));
             Native.Check(Native.SetWindowPlacement(Window.Handle, ref placement));
+            if (regionApplied)
+            {
+                // Frame/size notifications can rebuild an app's region. Finish
+                // with the saved desktop region, including no region at all.
+                RestoreOriginalRegion();
+                regionApplied = false;
+            }
             if (!visible)
                 Native.ShowWindow(Window.Handle, 0);
 
-            if (passiveStylesApplied)
-            {
-                Native.WindowValue(Window.Handle, -20, (nint)originalExtendedStyle);
-                Native.Check(Native.SetWindowPos(Window.Handle,
-                    (originalExtendedStyle & Native.ExTopmost) != 0 ? -1 : -2,
-                    0, 0, 0, 0, 0x0213)); // No move/size/activation or owner reordering.
-                passiveStylesApplied = false;
-            }
+            Native.Check(Native.SetWindowPos(Window.Handle,
+                (originalExtendedStyle & Native.ExTopmost) != 0 ? -1 : -2,
+                0, 0, 0, 0, 0x0213)); // No move/size/activation or owner reordering.
 
             if (originalRegion != 0)
                 Native.DeleteObject(originalRegion);
@@ -583,6 +589,25 @@ internal sealed class WindowLease
             released = true;
         }
         finally { releasing = false; }
+    }
+
+    void RestoreOriginalRegion()
+    {
+        nint restored = 0;
+        if (originalRegion != 0)
+        {
+            restored = Native.CreateRectRgn(0, 0, 0, 0);
+            if (restored == 0 || Native.CombineRgn(restored, originalRegion, 0, 5) == 0)
+            {
+                if (restored != 0) Native.DeleteObject(restored);
+                throw new InvalidOperationException("Could not restore the player's original window region.");
+            }
+        }
+        if (Native.SetWindowRgn(Window.Handle, restored, true) == 0)
+        {
+            if (restored != 0) Native.DeleteObject(restored);
+            throw new InvalidOperationException("Could not restore the player's original window region.");
+        }
     }
 
     public void SetDockVisible(bool show)
@@ -601,7 +626,6 @@ internal sealed class WindowLease
         if (current == desired)
             return;
 
-        passiveStylesApplied = true;
         Native.Check(Native.SetWindowPos(Window.Handle, -2, 0, 0, 0, 0, 0x0213));
         Native.WindowValue(Window.Handle, -20, (nint)desired);
     }

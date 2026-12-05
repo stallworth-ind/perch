@@ -16,6 +16,8 @@ Click the arrow beside **Available Applications** to collapse the sidebar into a
 
 ## Clean popouts (Prototype 0.12.3)
 
+Move or resize an expanded app using the Perch wrapper's title bar and borders. Perch cancels independent native app move/resize loops while the app is hosted. If an app temporarily rejects docking coordinates, its visible area is clipped to the wrapper and placement is retried; the layout callback does not terminate Perch. Releasing the app removes the movement guard and restores its normal desktop behavior.
+
 Expanded applications hide the workspace tile's title/menu strip. The regular popout title bar and the application's own controls remain. Close the popout with its regular **X** to return the same application to its grid tile; the slim title/menu strip reappears automatically. This applies to BlueStacks, PiP, tools, and Omni. The grid placeholder and Layout menu can also return applications. Existing expansion checks verify removal and restoration of the strip, including return through the window close button.
 
 ## BlueStacks controls in popouts (Prototype 0.12.2)
@@ -95,6 +97,8 @@ After building, the executable is `WorkspaceHost\bin\Release\net8.0-windows\Work
 7. Later, **Open profile**, then **Restore assignments**. Only unique matches among running, unassigned app windows attach. Missing or ambiguous matches stay empty for manual assignment. Enabled optional tools may be started by the host; ordinary saved app assignments do not launch their apps.
 
 **⋯ → Release** returns one window to the desktop and clears its assignment. **Release all** returns every window while retaining assignments for reconnection. Normal close restores original parents, styles, placement, and visibility without closing the applications.
+
+Expanded apps are released directly to their saved desktop state during shutdown; they do not need to accept another grid resize first. Restoration includes native frame and extended styles, title-bar clipping, original window regions, size, position, ownership, topmost state, and visibility. Every app is attempted even if another fails. If restoration fails, normal close is cancelled so it can be retried. An unhandled UI exception also triggers a best-effort restore before termination; forced process termination still has no separate recovery process.
 
 ## Optional Tools defaults (Prototype 0.10)
 

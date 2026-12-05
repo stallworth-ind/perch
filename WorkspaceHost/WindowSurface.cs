@@ -7,9 +7,15 @@ namespace WorkspaceHost;
 internal sealed class WindowSurface : HwndHost
 {
     nint container;
+    nint moveHook;
+    readonly Native.WinEventProcedure moveCallback;
+    bool moveResizePending;
+    public string? PlacementError { get; private set; }
+    public event Action<string>? PlacementFailed;
 
     public WindowSurface()
     {
+        moveCallback = OnNativeMove;
         IsVisibleChanged += (_, _) => Lease?.SetDockVisible(IsVisible);
     }
     public WindowLease? Lease
@@ -33,12 +39,20 @@ internal sealed class WindowSurface : HwndHost
             throw new InvalidOperationException("Cell is not ready.");
         Release();
         Lease = new WindowLease(window, container, ScreenBounds);
+        uint thread = Native.GetWindowThreadProcessId(window.Handle, out uint process);
+        // Out-of-context and scoped to the hosted app's thread. No injection into
+        // the application, and wrapper-window drags are left alone.
+        if (process != 0 && thread != 0)
+            moveHook = Native.SetWinEventHook(0x000A, 0x000B, 0, moveCallback, process, thread, 0);
     }
 
     public void Release()
     {
+        if (moveHook != 0) Native.UnhookWinEvent(moveHook);
+        moveHook = 0;
         Lease?.Release();
         Lease = null;
+        PlacementError = null;
     }
 
     public void Expand(nint owner) => Lease?.Expand(owner, container);
@@ -47,8 +61,39 @@ internal sealed class WindowSurface : HwndHost
 
     public void ResizeAttachedWindow()
     {
-        if (IsVisible)
+        if (!IsVisible) return;
+        try
+        {
             Lease?.Resize(container);
+            PlacementError = null;
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // A foreign app can reject placement while dragging itself. Resize
+            // has clipped it to the wrapper; let the next reconciliation retry.
+            // Exceptions must never escape HwndHost's asynchronous layout callback.
+            if (PlacementError != error.Message)
+            {
+                PlacementError = error.Message;
+                PlacementFailed?.Invoke(error.Message);
+            }
+        }
+    }
+
+    void OnNativeMove(nint hook, uint eventType, nint window, int objectId, int childId, uint thread, uint time)
+    {
+        var lease = Lease;
+        if (hook != moveHook || lease == null || window != lease.Window.Handle ||
+            (!lease.IsNativeDock && !lease.IsExpanded)) return;
+        if (eventType == 0x000A)
+            _ = Native.SendMessageTimeout(window, 0x001F, 0, 0, 3, 50, out _); // WM_CANCELMODE
+        if (moveResizePending || Dispatcher.HasShutdownStarted) return;
+        moveResizePending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            moveResizePending = false;
+            if (ReferenceEquals(Lease, lease)) ResizeAttachedWindow();
+        }));
     }
 
     internal Native.Rect ScreenBounds()
@@ -132,7 +177,7 @@ internal sealed class WindowSurface : HwndHost
     protected override void OnWindowPositionChanged(System.Windows.Rect bounds)
     {
         base.OnWindowPositionChanged(bounds);
-        Lease?.Resize(container);
+        ResizeAttachedWindow();
     }
 
     protected override void DestroyWindowCore(HandleRef hwnd)

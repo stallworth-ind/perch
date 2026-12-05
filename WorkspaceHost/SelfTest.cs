@@ -194,6 +194,7 @@ internal static class SelfTest
             {
                 Native.SendMessageTimeout(foreign, 0x8003, 0, 0, 2, 1000, out _);
             }
+            ui.RunCloseRestorationSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.Close();
             ui = null;

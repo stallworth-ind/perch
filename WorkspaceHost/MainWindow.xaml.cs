@@ -62,6 +62,7 @@ public partial class MainWindow : Window
     {
         this.allowOptionalTools = allowOptionalTools;
         InitializeComponent();
+        DarkTitleBar.Attach(this);
         ColumnsChoice.ItemsSource = Enumerable.Range(1, 6);
         RowsChoice.ItemsSource = Enumerable.Range(1, 6);
         Build();
@@ -271,7 +272,12 @@ public partial class MainWindow : Window
     void Release(Cell cell, bool forget)
     {
         if (expandedCells.ContainsKey(cell))
+        {
+            // Restore the desktop window before dismantling its wrapper. Going
+            // through a grid resize can fail while the app is in a native move loop.
+            cell.Surface.Release();
             ReturnPlayer(cell);
+        }
         if (cell.OmniView != null)
         {
             omniAutoPaused = true;
@@ -291,8 +297,14 @@ public partial class MainWindow : Window
 
     void ReleaseEvery(bool forget)
     {
+        var errors = new List<Exception>();
         foreach (var c in cells)
-            Release(c, forget);
+        {
+            try { Release(c, forget); }
+            catch (Exception error) { errors.Add(new InvalidOperationException($"{c.Label.Text}: {error.Message}", error)); }
+        }
+        if (errors.Count > 0)
+            throw new AggregateException("Some apps could not be restored. " + string.Join(" ", errors.Select(e => e.Message)), errors);
     }
 
     void ReleaseAll(object s, RoutedEventArgs e) => Guard(() =>
@@ -473,6 +485,7 @@ public partial class MainWindow : Window
         };
         content.Children.Add(surface);
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
+        surface.PlacementFailed += _ => Status.Text = $"{label.Text}: app movement interrupted; restoring its position. Drag the Perch panel's title bar to move it.";
         cells.Add(cell);
         UpdateLabel(cell);
         options.Opened += (_, _) =>
@@ -867,6 +880,7 @@ public partial class MainWindow : Window
             ShowInTaskbar = false
         };
         expandedCells[cell] = new ExpandedPlayer(panelWindow, home, placeholder);
+        DarkTitleBar.Attach(panelWindow);
         panelWindow.Closing += (_, e) =>
         {
             if (expandedCells.ContainsKey(cell))
@@ -1624,6 +1638,45 @@ public partial class MainWindow : Window
         TogglePlayer(cells[0]);
         CheckPosition();
         var nativePanel = expandedCells[cells[0]].Window;
+        nint FixtureMessage(uint message, nint parameter = 0)
+        {
+            if (Native.SendMessageTimeout(fixture.Handle, message, parameter, 0, 2, 1000, out var result) == 0)
+                throw new Exception($"Native movement fixture message {message:X} timed out.");
+            return result;
+        }
+        var cancelCount = FixtureMessage(0x8006);
+        FixtureMessage(0x8007, 0x000A);
+        Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+        if (FixtureMessage(0x8006) <= cancelCount)
+            throw new Exception("Dragging the expanded app did not cancel its independent move loop.");
+
+        FixtureMessage(0x8005, 1);
+        try
+        {
+            // Force the same asynchronous HwndHost layout path from the crash log.
+            nativePanel.Width += 25;
+            nativePanel.UpdateLayout();
+            Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+            cells[0].Surface.ResizeAttachedWindow();
+            if (cells[0].Surface.PlacementError == null || cells[0].Surface.Lease != lease || !nativePanel.IsVisible)
+                throw new Exception("Rejected expanded placement did not preserve the running panel and its lease.");
+            Native.GetWindowRect(fixture.Handle, out var rejected);
+            var clip = Native.CreateRectRgn(0, 0, 0, 0);
+            try
+            {
+                var target = cells[0].Surface.ScreenBounds();
+                if (Native.GetWindowRgn(fixture.Handle, clip) == 0 || Native.GetRgnBox(clip, out var visible) == 0 ||
+                    rejected.Left + visible.Left < target.Left || rejected.Top + visible.Top < target.Top ||
+                    rejected.Left + visible.Right > target.Right || rejected.Top + visible.Bottom > target.Bottom)
+                    throw new Exception("Rejected player placement escaped the wrapper's clipping bounds.");
+            }
+            finally { Native.DeleteObject(clip); }
+        }
+        finally { FixtureMessage(0x8005, 0); }
+        ResizeDockedWindows();
+        CheckPosition();
+        if (cells[0].Surface.PlacementError != null)
+            throw new Exception("Player did not recover after its independent drag ended.");
         nativePanel.Left += 45;
         nativePanel.Top += 20;
         nativePanel.Width += 100;
@@ -1641,6 +1694,11 @@ public partial class MainWindow : Window
         Release(cells[0], true);
         // Delayed reconciliation/expand/visibility callbacks cannot reclaim a
         // released native player or crop its restored desktop title bar.
+        cancelCount = FixtureMessage(0x8006);
+        FixtureMessage(0x8007, 0x000A);
+        Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+        if (FixtureMessage(0x8006) != cancelCount)
+            throw new Exception("Released app is still having its movement cancelled by Perch.");
         lease.Resize(cells[0].Surface.Handle);
         lease.Expand(cells[0].Surface.Handle, cells[0].Surface.Handle);
         lease.ReturnToGrid(cells[0].Surface.Handle);
@@ -1660,6 +1718,69 @@ public partial class MainWindow : Window
         finally
         {
             Native.DeleteObject(region);
+        }
+    }
+
+    internal void RunCloseRestorationSmokeTest(WindowInfo fixture)
+    {
+        var extra = Native.CreateWindowEx(0, "button", "Shutdown restoration fixture", 0x00CF0000, 65, 85, 300, 200, 0, 0, 0, 0);
+        if (extra == 0) throw new Exception("Shutdown fixture creation failed.");
+        var host = new MainWindow(false) { ShowInTaskbar = false, Opacity = 0 };
+        try
+        {
+            var shape = Native.CreateRectRgn(5, 7, 210, 170);
+            if (Native.SetWindowRgn(extra, shape, true) == 0)
+            {
+                Native.DeleteObject(shape);
+                throw new Exception("Shutdown fixture custom region failed.");
+            }
+            var apps = new[] { fixture with { ProcessName = "HD-Player" }, new WindowInfo(extra, "Shutdown fixture", "HD-Player") };
+            var originals = apps.Select(app =>
+            {
+                Native.GetWindowRect(app.Handle, out var bounds);
+                return (Style: Native.GetStyle(app.Handle, -16), Extended: Native.GetStyle(app.Handle, -20),
+                    Owner: Native.GetStyle(app.Handle, -8), Visible: Native.IsWindowVisible(app.Handle), Bounds: bounds);
+            }).ToArray();
+            host.Show();
+            host.UpdateLayout();
+            host.Attach(host.cells[0], apps[0]);
+            host.Attach(host.cells[1], apps[1]);
+            host.TogglePlayer(host.cells[0]);
+            // An expanded app can alter its own chrome, then refuse grid placement.
+            // Closing must release it directly and still restore the second app.
+            Native.Style(fixture.Handle, (long)originals[0].Style & ~(Native.Caption | Native.ThickFrame));
+            Native.WindowValue(fixture.Handle, -20, (nint)((long)originals[0].Extended | Native.ExNoActivate));
+            if (Native.SendMessageTimeout(fixture.Handle, 0x8005, 1, 0, 2, 1000, out _) == 0)
+                throw new Exception("Enable shutdown placement rejection failed.");
+            host.Close();
+            Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+            if (host.IsVisible || host.expandedCells.Count != 0)
+                throw new Exception("Host close did not detach its expanded app: " + host.Status.Text);
+            for (int i = 0; i < apps.Length; i++)
+            {
+                var app = apps[i];
+                var original = originals[i];
+                Native.GetWindowRect(app.Handle, out var bounds);
+                if (!Native.IsWindow(app.Handle) || Native.GetStyle(app.Handle, -16) != original.Style ||
+                    Native.GetStyle(app.Handle, -20) != original.Extended || Native.GetStyle(app.Handle, -8) != original.Owner ||
+                    Native.IsWindowVisible(app.Handle) != original.Visible || !bounds.Equals(original.Bounds))
+                    throw new Exception("Host close did not restore original app frame, ownership, bounds, and visibility.");
+                var region = Native.CreateRectRgn(0, 0, 0, 0);
+                var expected = Native.CreateRectRgn(5, 7, 210, 170);
+                try
+                {
+                    int kind = Native.GetWindowRgn(app.Handle, region);
+                    if (i == 0 ? kind != 0 : kind == 0 || !Native.EqualRgn(region, expected))
+                        throw new Exception("Host close left a cropped title bar or lost the original app region.");
+                }
+                finally { Native.DeleteObject(region); Native.DeleteObject(expected); }
+            }
+        }
+        finally
+        {
+            Native.SendMessageTimeout(fixture.Handle, 0x8005, 0, 0, 2, 1000, out _);
+            if (host.IsVisible) host.Close();
+            Native.DestroyWindow(extra);
         }
     }
 
@@ -1791,17 +1912,26 @@ public partial class MainWindow : Window
             throw new Exception("Host close did not restore foreign window.");
     }
 
-    void OnClosing(object? s, CancelEventArgs e)
+    internal void RestoreAppsBeforeExit()
     {
         closing = true;
+        pauseOptionalTools = true;
+        layoutGeneration++;
+        dockSyncTimer.Stop();
+        ReleaseEvery(false);
+    }
+
+    void OnClosing(object? s, CancelEventArgs e)
+    {
         try
         {
-            ReleaseEvery(false);
+            RestoreAppsBeforeExit();
         }
         catch (Exception ex)
         {
             e.Cancel = true;
             closing = false;
+            dockSyncTimer.Start();
             Status.Text = "Could not release an application; close cancelled. " + ex.Message;
         }
     }

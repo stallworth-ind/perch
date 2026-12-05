@@ -11,6 +11,13 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException += (_, _) =>
+        {
+            // Last chance to detach native apps before a managed UI failure exits
+            // Perch. Do not mark the error handled or continue with damaged state.
+            try { (MainWindow as WorkspaceHost.MainWindow)?.RestoreAppsBeforeExit(); }
+            catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
+        };
         if (e.Args.Contains("--menu-preview"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -96,6 +103,10 @@ public partial class App : Application
             int mouseMoveCount = 0;
             int placementCount = 0;
             bool redirectPlacement = false;
+            bool rejectPlacement = false;
+            bool adjustingPlacement = false;
+            int cancelMoveCount = 0;
+            Native.Rect rejectedBounds = default;
             fixtureProcedure = (window, message, wParam, lParam) =>
             {
                 if (message == 0x8003)
@@ -115,8 +126,33 @@ public partial class App : Application
                 }
                 if (message == 0x8004)
                     return placementCount;
+                if (message == 0x8005)
+                {
+                    rejectPlacement = wParam != 0;
+                    Native.GetWindowRect(window, out rejectedBounds);
+                    rejectedBounds.Left += 80;
+                    rejectedBounds.Top += 45;
+                    return 1;
+                }
+                if (message == 0x8006) return cancelMoveCount;
+                if (message == 0x001F) cancelMoveCount++;
+                if (message == 0x8007)
+                {
+                    Native.NotifyWinEvent((uint)wParam, window, 0, 0);
+                    return 1;
+                }
                 if (message == 0x0047)
+                {
                     placementCount++;
+                    if (rejectPlacement && !adjustingPlacement && Native.GetStyle(window, -8) != 0)
+                    {
+                        // Model a native move loop that reapplies its drag position
+                        // after the host's SetWindowPos, even with NOSENDCHANGING.
+                        adjustingPlacement = true;
+                        try { Native.SetWindowPos(window, 0, rejectedBounds.Left, rejectedBounds.Top, 0, 0, 0x0415); }
+                        finally { adjustingPlacement = false; }
+                    }
+                }
                 if (message == 0x0201)
                     mouseDownCount++;
                 if (message == 0x0200)
