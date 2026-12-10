@@ -18,6 +18,51 @@ public partial class App : Application
             try { (MainWindow as WorkspaceHost.MainWindow)?.RestoreAppsBeforeExit(); }
             catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
         };
+        if (e.Args.Contains("--browser-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            RunBrowserSelfTest();
+            return;
+        }
+        if (e.Args.Contains("--timer-layout-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try
+            {
+                foreach (var size in new[] { (300, 220), (520, 340) })
+                foreach (string state in new[] { "ready", "running", "paused", "done" })
+                {
+                    var settings = new TeamTimer { Name = "Desert Chickens", DurationSeconds = 1800, RemainingSeconds = 1800 };
+                    if (state == "running") { settings.RemainingSeconds = 1243; settings.Start(DateTimeOffset.UtcNow); }
+                    if (state == "paused") settings.RemainingSeconds = 1243;
+                    if (state == "done") settings.RemainingSeconds = 0;
+                    using var view = new TeamTimerView(settings);
+                    var preview = new Window { Content = view, Width = size.Item1, Height = size.Item2,
+                        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(20, 30, 44)),
+                        WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+                        Left = -10000, WindowStartupLocation = WindowStartupLocation.Manual };
+                    try
+                    {
+                        preview.Show(); preview.UpdateLayout();
+                        view.VerifyViewport();
+                        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(size.Item1, size.Item2, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                        bitmap.Render(preview);
+                        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                        using var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"perch-timer-{state}-{size.Item1}.png"));
+                        encoder.Save(file);
+                    }
+                    finally { preview.Close(); }
+                }
+                Shutdown(0);
+            }
+            catch (Exception error)
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-timer-layout-test.txt"), error.ToString());
+                Shutdown(1);
+            }
+            return;
+        }
         if (e.Args.Contains("--menu-preview"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -203,5 +248,26 @@ public partial class App : Application
             health.Close();
         }
         Shutdown(result);
+    }    async void RunBrowserSelfTest()
+    {
+        var window = new MainWindow(false) { ShowInTaskbar = false };
+        int result = 0;
+        try
+        {
+            MainWindow = window;
+            window.Show(); window.UpdateLayout();
+            await window.RunBrowserSmokeTestAsync();
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-browser-self-test.txt"),
+                "PASS: WebView2 local-page scrolling; zoom changes viewport; compact rendering; expand/return preserves session; back/forward history; popup links stay in tile; URL/zoom profile round trip; grid growth preserves browser and shrink disposes only removed view; disposal and removal. Local fixtures only; Firefox and other live apps untouched.");
+        }
+        catch (Exception error)
+        {
+            result = 1;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-browser-self-test.txt"), error.ToString());
+        }
+        finally { window.Close(); }
+        Shutdown(result);
     }
+
+
 }

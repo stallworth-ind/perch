@@ -10,12 +10,19 @@ internal sealed class WindowSurface : HwndHost
     nint moveHook;
     readonly Native.WinEventProcedure moveCallback;
     bool moveResizePending;
+    readonly DispatcherTimer pictureInPictureResize = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    Native.Rect? pictureInPictureViewport;
     public string? PlacementError { get; private set; }
     public event Action<string>? PlacementFailed;
 
     public WindowSurface()
     {
         moveCallback = OnNativeMove;
+        pictureInPictureResize.Tick += (_, _) =>
+        {
+            pictureInPictureResize.Stop();
+            ResizeAttachedWindow();
+        };
         IsVisibleChanged += (_, _) => Lease?.SetDockVisible(IsVisible);
     }
     public WindowLease? Lease
@@ -39,6 +46,7 @@ internal sealed class WindowSurface : HwndHost
             throw new InvalidOperationException("Cell is not ready.");
         Release();
         Lease = new WindowLease(window, container, ScreenBounds);
+        pictureInPictureViewport = window.IsPictureInPicture ? ScreenBounds() : null;
         uint thread = Native.GetWindowThreadProcessId(window.Handle, out uint process);
         // Out-of-context and scoped to the hosted app's thread. No injection into
         // the application, and wrapper-window drags are left alone.
@@ -48,6 +56,8 @@ internal sealed class WindowSurface : HwndHost
 
     public void Release()
     {
+        pictureInPictureResize.Stop();
+        pictureInPictureViewport = null;
         if (moveHook != 0) Native.UnhookWinEvent(moveHook);
         moveHook = 0;
         Lease?.Release();
@@ -64,7 +74,20 @@ internal sealed class WindowSurface : HwndHost
         if (!IsVisible) return;
         try
         {
-            Lease?.Resize(container);
+            if (Lease is { KeepPassive: true })
+            {
+                var viewport = ScreenBounds();
+                if (pictureInPictureViewport is { } previous &&
+                    (previous.Right - previous.Left != viewport.Right - viewport.Left ||
+                     previous.Bottom - previous.Top != viewport.Bottom - viewport.Top))
+                {
+                    pictureInPictureResize.Stop();
+                    pictureInPictureResize.Start();
+                }
+                pictureInPictureViewport = viewport;
+                Lease.Resize(container, resizePictureInPicture: !pictureInPictureResize.IsEnabled);
+            }
+            else Lease?.Resize(container);
             PlacementError = null;
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -119,11 +142,28 @@ internal sealed class WindowSurface : HwndHost
             if (!Native.GetCursorPos(out var point))
                 return;
             var target = Native.WindowFromPoint(point);
-            if (target != lease.Window.Handle && !Native.IsChild(lease.Window.Handle, target))
+            if (target != lease.Window.Handle && !Native.IsChild(lease.Window.Handle, target) &&
+                !(lease.IsNativeDock && target == container))
                 return;
         }
 
-        Native.FocusWindow(lease.Window.Handle);
+        lease.ActivateForInput();
+    }
+
+    public void QueueGameActivation()
+    {
+        var requestedLease = Lease;
+        if (requestedLease is not { KeepIndependentActivation: true }) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            if (!ReferenceEquals(Lease, requestedLease) || !IsVisible) return;
+            nint foreground = Native.GetForegroundWindow();
+            nint host = Native.GetAncestor(container, 2);
+            // Assignment and Return are explicit requests. Do not reclaim focus
+            // if the user has switched to another app before the callback runs.
+            if (foreground == host || foreground == requestedLease.Window.Handle)
+                FocusPlayer();
+        }));
     }
 
     void QueueClickFocus()
@@ -160,6 +200,14 @@ internal sealed class WindowSurface : HwndHost
             {
                 handled = true;
                 return 3; // MA_NOACTIVATE: retain the click without taking focus.
+            }
+            if (Lease.IsNativeDock || Lease.IsExpanded)
+            {
+                // Activate the native app after the click without first activating
+                // the WPF anchor and its owner. Preserve the click itself.
+                QueueClickFocus();
+                handled = true;
+                return 3; // MA_NOACTIVATE, not MA_NOACTIVATEANDEAT
             }
             // Let Windows activate the host without eating the first click, then
             // move keyboard focus into the external application's input queue.

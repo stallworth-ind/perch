@@ -91,7 +91,7 @@ internal static class DefaultTools
         }
 
         if (executable == null || !File.Exists(executable))
-            throw new FileNotFoundException($"{Name(tool)} was not found. Start it manually, then click Load optional tools.");
+            throw new FileNotFoundException($"{Name(tool)} was not found. Install it or start it manually, then assign its window from Available Applications.");
 
         using var process = Process.Start(new ProcessStartInfo(executable)
         {

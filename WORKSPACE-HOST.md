@@ -1,10 +1,19 @@
 # Perch desktop workspace
 
+
+## Layout panels
+
+Perch starts with an empty workspace. Click **Add layout panel**, or use **Layout > Panels > Add panel**. Drag a panel's title to position it anywhere in the workspace; drag its lower-right grip to resize. Panels can overlap; dragging a title brings that panel to the front.
+
+Use **Configure** on a panel to edit its name, columns, and rows. Use **X** to close that panel and release its apps to the desktop. Other panels keep their apps, timers, and popouts. You can close the last panel. **Layout > New / close layout** releases all hosted apps and starts a fresh empty layout; save the current profile first if you want to keep it.
+
+Save a profile to retain panel positions and sizes. Open it through **File > Profiles > Open**, then **Restore assignments** to reattach running apps. Older profiles open in their original weighted column arrangement and can then be moved freely. The Players/Tools layouts remain available under **Layout > Presets**. Optional automatic tools still use the named Tools panel.
+
 A C# / WPF desktop host for arranging running application windows in saved panel grids. Existing BlueStacks Python scripts and config.ini remain independent and unchanged.
 
 ## Resize panels without releasing applications (Prototype 0.12.6)
 
-**Configure panels ? Apply grid** updates only the selected panel in place. Increasing Tools from three to four rows keeps existing native assignments, anchors, popouts, and Omni's dashboard and paused state. Changing columns rearranges surviving slots by their existing slot numbers. Shrinking releases only applications whose slots no longer exist; applications in surviving slots and other panels remain attached. No-op grid changes leave the workspace alone. Tests cover growth, column changes, paused Omni, an independent popout, and releasing only a removed fourth slot. Preset/profile replacement and removing entire panels retain their existing rebuild behavior.
+**Configure panels > Apply grid** updates only the selected panel in place. Increasing Tools from three to four rows keeps existing native assignments, anchors, popouts, and Omni's dashboard and paused state. Changing columns rearranges surviving slots by their existing slot numbers. Shrinking releases only applications whose slots no longer exist; applications in surviving slots and other panels remain attached. No-op grid changes leave the workspace alone. Tests cover growth, column changes, paused Omni, an independent popout, and releasing only a removed fourth slot. Preset/profile replacement and removing entire panels retain their existing rebuild behavior.
 
 ## Passive native PiP (Prototype 0.12.5)
 
@@ -12,7 +21,7 @@ Browser Picture-in-Picture retains its original top-level native hierarchy and s
 
 ## Collapsible application list (Prototype 0.12.4)
 
-Click the arrow beside **Available Applications** to collapse the sidebar into a narrow rail and reclaim workspace space. Click the rail arrow to reopen it, or toggle **View ? Available Applications**. The filter and selected application are retained. Assigned applications stay attached and resize with the workspace. Visibility is temporary for the current host session.
+Click the arrow beside **Available Applications** to collapse the sidebar into a narrow rail and reclaim workspace space. Click the rail arrow to reopen it, or toggle **View > Available Applications**. The filter and selected application are retained. Assigned applications stay attached and resize with the workspace. Visibility is temporary for the current host session.
 
 ## Clean popouts (Prototype 0.12.3)
 
@@ -42,11 +51,11 @@ Expanded Picture-in-Picture now skips unchanged native placement requests, just 
 
 The top toolbar is replaced by File, Layout, and View menus. The active profile name stays visible beside the menu.
 
-- **File ? Profiles**: Open, Save, Save as, Rename, Restore assignments. Save updates the current file; Save as chooses another file.
-- **Layout ? Panels**: Configure the selected panel?s columns/rows, add a panel, or remove the selected panel. Right-click a panel heading to configure or remove that panel.
-- **Layout ? Presets**: Screenshot layout or 2?6 + 1?4. Return all to grid and Release all are also under Layout.
-- **View ? Diagnostics**: Instance health and Window / focus reports.
-- **View ? Tools**: Toggle the Omni and Git Bash defaults, load optional tools, and start/pause Omni watch.
+- **File > Profiles**: Open, Save, Save as, Rename, Restore assignments. Save updates the current file; Save as chooses another file.
+- **Layout > Panels**: Configure the selected panel?s columns/rows, add a panel, or remove the selected panel. Right-click a panel heading to configure or remove that panel.
+- **Layout > Presets**: Screenshot layout or 2?6 + 1?4. Return all to grid and Release all are also under Layout.
+- **View > Diagnostics**: Instance health and Window / focus reports.
+- **View > Tools**: Toggle the Omni and Git Bash defaults, load optional tools, and start/pause Omni watch.
 
 Tools 02 now displays a native-backed Omni dashboard with instance name, private resident RAM, commit, CPU, and responsiveness. Select an instance for details. Samples update each second without a command window. Pause retains the last sample; resume keeps the same dashboard. Expand/Return preserves it, and opting out disposes its native monitor. Missing counters display a dash. The standalone CLI remains available separately.
 
@@ -99,6 +108,12 @@ After building, the executable is `WorkspaceHost\bin\Release\net8.0-windows\Work
 **⋯ → Release** returns one window to the desktop and clears its assignment. **Release all** returns every window while retaining assignments for reconnection. Normal close restores original parents, styles, placement, and visibility without closing the applications.
 
 Expanded apps are released directly to their saved desktop state during shutdown; they do not need to accept another grid resize first. Restoration includes native frame and extended styles, title-bar clipping, original window regions, size, position, ownership, topmost state, and visibility. Every app is attempted even if another fails. If restoration fails, normal close is cancelled so it can be retried. An unhandled UI exception also triggers a best-effort restore before termination; forced process termination still has no separate recovery process.
+
+## Timers
+
+Timers are built-in tile content and can be added as needed in any panel, including an otherwise unused third panel. Choose **⋯ → Add timer...** on an empty tile, enter any timer name, and set hours:minutes:seconds. Timers are independent of hosted apps and are suitable for any task. Presets provide 5, 15, 30, and 60 minutes. Each tile has its own countdown ring, Start/Pause, Reset, and Edit controls. Completion remains amber with **Time's up** until restarted or reset. Timers do not flash or play an alarm.
+
+Saving a profile records timer settings and its current running deadline or paused remaining time. Reopening a saved running timer includes elapsed time while Perch was closed. Expand/Return, panel resizing, and layout rebuilding retain the same deadline. **⋯ → Release** removes a timer and its saved tile entry; **Release all** retains entries for **Restore assignments**. Changing a running timer's duration resets it; changing only its name preserves its countdown.
 
 ## Optional Tools defaults (Prototype 0.10)
 
@@ -169,7 +184,7 @@ The app uses WPF HwndHost as the layout anchor, native top-level docking for Blu
 - `WorkspaceHost/WindowSurface.cs`: WPF/native hosting boundary.
 - `WorkspaceHost/SelfTest.cs`: native, cross-process, profile, and WPF checks.
 
-No third-party NuGet packages are used.
+The built-in browser uses the Microsoft.Web.WebView2 NuGet package. The composition control targets the Windows 10 SDK projection; the existing launcher output path is preserved. Other monitoring components retain their existing native/managed build.
 
 ## Verify
 
@@ -185,3 +200,35 @@ Exit 0 indicates success. Tests create a fixture process and never attach user a
 ### Release restores native player headers
 
 Native release now removes the tile clipping region before restoring desktop placement, so custom title bars are recalculated without the dock crop. A release-in-progress guard prevents reentrant layout callbacks from clipping/moving the player during restoration. Resize, Expand, Return, and dock-visibility callbacks ignore released leases. Regression checks exercise delayed callbacks after release with both absent and custom original regions, preserving original ownership, styles, and bounds. This change uses fixture verification; live BlueStacks rendering must still be checked after relaunching the updated host.
+
+## Borderlands 2 windowed hosting
+
+Borderlands 2 uses native top-level hosting and keeps its original window owner. Its input queue stays independent of Perch; assignment, keyboard entry, and expansion activate the game through Windows foreground activation. Clicking the game uses its normal native activation. Idle positioning does not reclaim keyboard focus. Perch positions and clips its window in screen coordinates, reconciles independent moves, and restores its original owner, styles, bounds, and clipping when released. When Perch is foreground, the game stays above its panel without taking activation. Perch explicitly hides and restores independent games when their wrapper minimizes and restores. Its native window frame remains visible; the BlueStacks-specific title-bar crop does not apply. Expand/return uses the same game window. Recognition uses the `Borderlands2` process name, independent of the window title.
+
+Application / focus diagnostics includes the hosted thread's active, focus, and capture HWNDs, alongside foreground activation and independent-game classification. Fixture checks cover native activation and ownership; actual Borderlands WASD input requires a live check after restarting Perch.
+
+## Built-in browser tiles
+
+**View > Tools > Web browser** chooses an empty tile in the selected panel, then another panel, and creates a panel if none has space. It preserves occupied and saved tiles. **Tile menu > Add web browser** adds one at a specific empty location. Browsers are explicit additions, never startup defaults.
+
+Each browser uses WebView2CompositionControl so browser content participates in WPF panel overlap and clipping. A compact address/search bar, back/forward, reload, and 25-300% zoom accompany the page's own scrolling. Expand/Return moves the existing control without navigating again. New-window links navigate within the same tile. HTTP, HTTPS, and the blank start page are supported. The local browser data folder is `%LOCALAPPDATA%\Stallworth\WorkspaceHost\BrowserData`; it does not share Firefox cookies or extensions.
+
+Profiles save each browser's current URL and zoom. Browser tiles cannot overlap app assignments or timers. Resizing a grid preserves surviving browser controls; removing a browser tile, closing its panel, Release all, or closing Perch disposes the view. Release all retains saved settings for Restore assignments. Replacing it with a native app clears its browser setting. A missing WebView2 Runtime shows a retryable message. See README for runtime and browser test instructions.
+
+## Explicit Omni and Git Bash launch actions
+
+**View > Tools > Omni dashboard / Git Bash** uses the same empty-tile selection as the browser: selected panel first, other panels next, then a new panel. Empty tile menus can launch either tool at a particular location. Occupied tiles and saved content are preserved by menu-level placement. Existing browser and timer tiles remain available as before.
+
+Explicit tool assignments save an `ExplicitTool` flag alongside their tool identity and slot. They are independent of legacy optional-tool enable flags and are not migrated into Omni's Terminal tab. Older profiles omit the flag and retain their existing behavior. **Tools panel defaults** contains the older automatic Tools 02/03 options. Start Omni watch resumes existing dashboards or creates a dashboard in an available tile, with no named-panel requirement.
+
+Explicit Git Bash launches are serialized, reserve their target tile, and select only new Git Bash windows observed after launching. Existing shells are left alone. Cancellation, layout replacement, and replacement assignments invalidate a pending request. Failed or timed-out requests free the tile; any shell that did start remains on the desktop. Release returns an attached shell without terminating it. Saved explicit Omni can restart with legacy defaults off; saved explicit Git Bash can restore a matching unhosted shell or launch a new one if none matches.
+
+The fixture suite covers arbitrary-panel launch placement, explicit-tool profile round trips, independence from default checkboxes, expand/release preservation, Omni restore, and pending-launch cancellation, replacement, failure and timeout. The launch fixture injects window discovery and startup, so it does not launch or adopt live user shells.
+
+## PiP aspect fitting and resize settling
+
+PiP has a separate placement path from games and emulators. It starts with the native PiP window's aspect ratio and fits that shape inside the tile or expanded panel, centered with unused space as needed. WindowSurface coalesces continuous size changes with a 150 ms settling timer; moves and clipping can update during the drag, while native video dimensions wait for the pause. Release stops the timer.
+
+An unchanged viewport never resubmits a size solely because the browser settled to different dimensions. Position correction uses NOSIZE, and clipping regions are updated only when their visible intersection changes. PiP placement allows the browser's WINDOWPOSCHANGING size negotiation and sends no FRAMECHANGED flags. Browser minimum sizes can overflow tiny viewports; their visible region stays clipped to the panel. The last observed browser-driven aspect can guide the next panel resize without forcing repeated idle negotiations.
+
+Fixture coverage includes landscape, portrait, ultrawide and tiny aspect fits, a continuous resize burst, final settled placement, asynchronous browser size changes, minimum-size clipping, preservation of the video aspect when growing after minimum-size negotiation, and idle message stability. Native input/activation and restoration checks remain in the main suite. Live Firefox/video smoothness requires a playback check after restarting Perch.

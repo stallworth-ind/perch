@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <TargetFramework>net8.0-windows</TargetFramework>
+        <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
+        <!-- Composition WebView2 needs the Windows SDK projection. Keep the
+             existing launcher/output location while targeting Windows 10+. -->
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+        <OutputPath>bin\$(Configuration)\net8.0-windows\</OutputPath>
         <UseWPF>true</UseWPF>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
@@ -10,6 +14,9 @@
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="..\Omni\managed\OmniBackend.cs" Link="Omni\OmniBackend.cs" />
+    </ItemGroup>
+    <ItemGroup>
+      <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     </ItemGroup>
     <Target Name="CopyOmniRuntime" AfterTargets="Build">
         <Copy SourceFiles="..\Omni\build\omni.dll;..\Omni\build\omni-monitor.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('..\Omni\build\omni.dll') And Exists('..\Omni\build\omni-monitor.exe')" />

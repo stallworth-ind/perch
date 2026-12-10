@@ -12,6 +12,7 @@ internal sealed class OmniTerminalView : UserControl, IDisposable
     private readonly Button release;
     private bool disposed;
     internal bool AutoPaused { get; private set; }
+    internal bool ManuallyOpened { get; set; }
     internal WindowInfo? Window => Surface.Lease?.Window;
     internal event Action? OpenRequested;
     internal event Action? Changed;

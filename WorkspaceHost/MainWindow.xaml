@@ -17,6 +17,7 @@
                     <MenuItem Header="E_xit" Click="ExitApp" />
                 </MenuItem>
                 <MenuItem Header="_Layout">
+                    <MenuItem Header="_New / close layout" Click="NewLayout" />
                     <MenuItem Header="_Panels">
                         <MenuItem Header="_Configure panels..." Click="ConfigurePanels" />
                         <MenuItem Header="_Add panel" Click="AddPanel" />
@@ -38,9 +39,14 @@
                         <MenuItem Header="_Application / focus" Click="OpenWindowDiagnostics" />
                     </MenuItem>
                     <MenuItem Header="_Tools">
-                        <MenuItem x:Name="DefaultOmni" Header="02 &#xB7; _Omni dashboard" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />
-                        <MenuItem x:Name="DefaultGitBash" Header="03 &#xB7; _Git Bash" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />
-                        <MenuItem Header="_Load optional tools" Click="LoadOptionalTools" />
+                        <MenuItem Header="_Web browser" Click="AddBrowserTool" />
+                        <MenuItem Header="_Omni dashboard" Click="AddOmniTool" />
+                        <MenuItem Header="_Git Bash" Click="AddGitBashTool" />
+                        <MenuItem Header="Tools panel _defaults">
+                            <MenuItem x:Name="DefaultOmni" Header="02 &#xB7; _Omni dashboard" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />
+                            <MenuItem x:Name="DefaultGitBash" Header="03 &#xB7; _Git Bash" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />
+                            <MenuItem Header="_Load optional tools" Click="LoadOptionalTools" />
+                        </MenuItem>
                         <Separator Style="{StaticResource TileMenuSeparator}" />
                         <MenuItem x:Name="OmniWatchButton" Header="Start Omni watch" Click="ToggleOmniWatch" />
                     </MenuItem>
@@ -80,7 +86,14 @@
             <Button x:Name="RestoreApplications" Content="&#x203A;" Visibility="Collapsed" VerticalAlignment="Top" Height="28" Margin="0" Padding="0" Click="ToggleApplications" ToolTip="Show Available Applications" AutomationProperties.Name="Show Available Applications" />
             </Grid>
         </Border>
-        <Grid x:Name="Workspace" />
+        <Grid>
+            <Canvas x:Name="Workspace" Background="#101722" ClipToBounds="True" SizeChanged="WorkspaceSizeChanged" />
+            <StackPanel x:Name="EmptyWorkspace" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="Your workspace is empty" HorizontalAlignment="Center" FontSize="20" Margin="8" />
+                <TextBlock Text="Add a panel, then drag its title to position it. Drag its lower-right corner to resize." TextWrapping="Wrap" MaxWidth="360" Foreground="#A9BED8" Margin="8" />
+                <Button Content="Add layout panel" Click="AddPanel" />
+            </StackPanel>
+        </Grid>
     </DockPanel>
 </Window>
 

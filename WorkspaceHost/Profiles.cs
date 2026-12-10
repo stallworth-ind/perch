@@ -4,6 +4,7 @@ using System.Text.Json;
 namespace WorkspaceHost;
 public sealed class Assignment
 {
+    public bool ExplicitTool { get; set; }
     public string ProcessName { get; set; } = "";
     public string Title { get; set; } = "";
     public DefaultToolKind? DefaultTool
@@ -18,12 +19,19 @@ public sealed class PanelProfile
     public int Columns { get; set; } = 2;
     public int Rows { get; set; } = 3;
     public double Weight { get; set; } = 2;
+    // Fractions of the available workspace; null X imports an older column layout.
+    public double? X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; } = 0.5;
+    public double Height { get; set; } = 0.65;
     public Dictionary<int, Assignment> Assignments { get; set; } = new();
+    public Dictionary<int, TeamTimer> Timers { get; set; } = new();
+    public Dictionary<int, BrowserTile> Browsers { get; set; } = new();
 }
 
 public sealed class Profile
 {
-    public string Name { get; set; } = "BlueStacks workspace";
+    public string Name { get; set; } = "Untitled workspace";
     public bool UseOmni { get; set; } = true;
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool UseTaskManager
@@ -31,34 +39,37 @@ public sealed class Profile
         get; set;
     } // Legacy JSON; no longer an automatic tool.
     public bool UseGitBash { get; set; } = true;
-    public List<PanelProfile> Panels
+    public List<PanelProfile> Panels { get; set; } = new();
+
+    public static Profile Classic() => new()
     {
-        get; set;
-    } = new()
-    {
-        new()
+        Panels = new()
         {
-            Name = "Players",
-            Columns = 2,
-            Rows = 3,
-            Weight = 2
-        },
-        new()
-        {
-            Name = "Tools",
-            Columns = 1,
-            Rows = 3,
-            Weight = 1
+            new() { Name = "Players", Columns = 2, Rows = 3, Weight = 2 },
+            new() { Name = "Tools", Columns = 1, Rows = 3, Weight = 1 }
         }
     };
 
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name) || Panels is null || Panels.Count is < 1 or > 6)
-            throw new InvalidDataException("A profile needs a name and 1–6 panels.");
+        if (string.IsNullOrWhiteSpace(Name) || Panels is null || Panels.Count > 6)
+            throw new InvalidDataException("A profile needs a name and 0-6 panels.");
         foreach (var p in Panels)
-            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
+        {
+            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
                 throw new InvalidDataException("Invalid panel dimensions or window assignment.");
+            if (string.IsNullOrWhiteSpace(p.Name) || (p.X is { } x && (!double.IsFinite(x) || x < 0 || x > 1)) ||
+                !double.IsFinite(p.Y) || p.Y < 0 || p.Y > 1 || !double.IsFinite(p.Width) || p.Width <= 0 || p.Width > 1 ||
+                !double.IsFinite(p.Height) || p.Height <= 0 || p.Height > 1)
+                throw new InvalidDataException("Invalid panel name or position.");
+            if (p.Timers == null || p.Timers.Any(t => t.Key < 0 || t.Key >= p.Columns * p.Rows || t.Value == null || p.Assignments.ContainsKey(t.Key)))
+                throw new InvalidDataException("Invalid team timer tile.");
+            foreach (var timer in p.Timers.Values) timer.Validate();
+            if (p.Browsers == null || p.Browsers.Any(b => b.Key < 0 || b.Key >= p.Columns * p.Rows || b.Value == null ||
+                p.Assignments.ContainsKey(b.Key) || p.Timers.ContainsKey(b.Key)))
+                throw new InvalidDataException("Invalid or overlapping browser tile.");
+            foreach (var browser in p.Browsers.Values) browser.Validate();
+        }
     }
 }
 

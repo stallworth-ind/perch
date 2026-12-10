@@ -6,6 +6,8 @@ using System.Text;
 namespace WorkspaceHost;
 public record WindowInfo(nint Handle, string Title, string ProcessName, string? ExecutablePath = null)
 {
+    public bool IsBorderlands2 => ProcessName.Equals("Borderlands2", StringComparison.OrdinalIgnoreCase);
+
     public bool IsPictureInPicture =>
         new[] { "firefox", "chrome", "msedge", "brave", "opera", "vivaldi" }
             .Contains(ProcessName, StringComparer.OrdinalIgnoreCase) &&
@@ -103,6 +105,9 @@ internal static class Native
     public static extern bool IsZoomed(nint h);
 
     [DllImport("user32.dll")]
+    public static extern nint GetWindow(nint h, uint command);
+
+    [DllImport("user32.dll")]
     public static extern nint GetAncestor(nint h, uint flags);
 
     [DllImport("gdi32.dll")]
@@ -163,10 +168,39 @@ internal static class Native
     [DllImport("user32.dll", SetLastError = true)]
     public static extern nint SendMessageTimeout(nint h, uint message, nint wParam, nint lParam, uint flags, uint timeout, out nint result);
 
-    public static void FocusWindow(nint window)
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GuiThreadInfo
+    {
+        public int Size;
+        public uint Flags;
+        public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public Rect CaretBounds;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+
+    public static GuiThreadInfo InputState(nint window)
+    {
+        var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+        uint thread = GetWindowThreadProcessId(window, out _);
+        if (thread != 0) GetGUIThreadInfo(thread, ref info);
+        return info;
+    }
+
+    public static void FocusWindow(nint window, bool nativeTopLevel = false)
     {
         if (!IsWindow(window))
             return;
+
+        if (nativeTopLevel)
+        {
+            // Games acquire their own keyboard devices on native activation.
+            // SetFocus via a temporarily shared input queue is only appropriate
+            // for embedded controls; leave a native game's queue independent.
+            SetForegroundWindow(window);
+            return;
+        }
 
         var currentThread = GetCurrentThreadId();
         var targetThread = GetWindowThreadProcessId(window, out _);
@@ -282,10 +316,13 @@ internal sealed class WindowLease
     bool released;
     bool releasing;
     bool resizing;
+    bool? dockVisible;
     readonly Func<Native.Rect>? screenBounds;
     Native.Rect? lastRequestedBounds;
     Native.Rect? lastActualBounds;
     int lastHeaderInset = -1;
+    double pictureInPictureAspect;
+    Native.Rect? pictureInPictureClip;
     nint childContainer;
     int childWidth;
     int childHeight;
@@ -293,6 +330,7 @@ internal sealed class WindowLease
     public string PlacementDiagnostics { get; private set; } = "No native placement recorded.";
 
     public bool KeepPassive => Window.IsPictureInPicture;
+    public bool KeepIndependentActivation => Window.IsBorderlands2;
 
     public bool IsNativeDock
     {
@@ -308,7 +346,11 @@ internal sealed class WindowLease
         this.screenBounds = screenBounds;
         // Browser PiP must retain its native top-level activation/hover
         // behavior instead of inheriting focus state from a foreign parent.
-        IsNativeDock = window.ProcessName.Equals("HD-Player", StringComparison.OrdinalIgnoreCase) || window.IsPictureInPicture;
+        // Borderlands 2 uses screen coordinates for its window placement. A
+        // foreign child parent makes those coordinates relative to the tile,
+        // so retain its top-level window just as we do for GPU-backed players.
+        IsNativeDock = window.ProcessName.Equals("HD-Player", StringComparison.OrdinalIgnoreCase) ||
+            window.IsBorderlands2 || window.IsPictureInPicture;
         if (!Native.IsWindow(window.Handle))
             throw new InvalidOperationException("This window has closed. Refresh the window list.");
         visible = Native.IsWindowVisible(window.Handle);
@@ -317,6 +359,7 @@ internal sealed class WindowLease
         style = (long)Native.GetStyle(window.Handle, -16);
         originalExtendedStyle = (long)Native.GetStyle(window.Handle, -20);
         Native.GetWindowRect(window.Handle, out rect);
+        pictureInPictureAspect = Math.Max(1, rect.Right - rect.Left) / (double)Math.Max(1, rect.Bottom - rect.Top);
         placement = new Native.Placement
         {
             Length = Marshal.SizeOf<Native.Placement>()
@@ -344,7 +387,8 @@ internal sealed class WindowLease
                     Native.DeleteObject(originalRegion);
                     originalRegion = 0;
                 }
-                Native.WindowValue(window.Handle, -8, Native.GetAncestor(container, 2));
+                if (!KeepIndependentActivation)
+                    Native.WindowValue(window.Handle, -8, Native.GetAncestor(container, 2));
             }
             else
             {
@@ -362,28 +406,34 @@ internal sealed class WindowLease
         }
     }
 
-    public void Resize(nint container)
+    public void Resize(nint container, bool resizePictureInPicture = true)
     {
         // Native placement sends synchronous notifications that can reenter WPF
         // layout. Finish the current placement before accepting another pass.
         if (resizing) return;
         resizing = true;
-        try { ResizeCore(container); }
+        try { ResizeCore(container, resizePictureInPicture); }
         finally { resizing = false; }
     }
 
-    void ResizeCore(nint container)
+    void ResizeCore(nint container, bool resizePictureInPicture)
     {
         if (released || releasing || !Native.IsWindow(Window.Handle))
             return;
         MaintainPassivePolicy();
+        MaintainGameZOrder(container);
         if (IsExpanded || IsNativeDock)
         {
             // HwndHost moves its anchor asynchronously. Its current HWND rectangle
             // can still describe the previous layout, so use the visual's current
             // physical screen bounds when hosting through WPF.
             var screen = screenBounds != null ? screenBounds() : ContainerBounds(container);
-            int headerInset = IsNativeDock && !KeepPassive && !IsExpanded ? (int)Math.Round(32 * Math.Max(96u, Native.GetDpiForWindow(Native.GetAncestor(container, 2))) / 96d) : 0;
+            if (KeepPassive)
+            {
+                ResizePictureInPicture(screen, resizePictureInPicture);
+                return;
+            }
+            int headerInset = Window.ProcessName.Equals("HD-Player", StringComparison.OrdinalIgnoreCase) && !IsExpanded ? (int)Math.Round(32 * Math.Max(96u, Native.GetDpiForWindow(Native.GetAncestor(container, 2))) / 96d) : 0;
             Native.GetWindowRect(Window.Handle, out var current);
             if (lastRequestedBounds is { } requested && lastActualBounds is { } actual &&
                 SameBounds(screen, requested) && SameBounds(current, actual) && lastHeaderInset == headerInset &&
@@ -457,6 +507,83 @@ internal sealed class WindowLease
         }
     }
 
+    void ResizePictureInPicture(Native.Rect viewport, bool allowSizeChange)
+    {
+        Native.Check(Native.GetWindowRect(Window.Handle, out var current));
+        int width = Math.Max(1, current.Right - current.Left), height = Math.Max(1, current.Bottom - current.Top);
+        // Browsers can finish their aspect/minimum-size negotiation asynchronously,
+        // or change video shape. Accept that result instead of resubmitting the
+        // previous size every reconciliation tick.
+        if (lastActualBounds is { } last &&
+            (last.Right - last.Left != width || last.Bottom - last.Top != height))
+            pictureInPictureAspect = width / (double)height;
+        bool newViewport = lastRequestedBounds is not { } requested || !SameBounds(viewport, requested);
+        bool requestSize = allowSizeChange && newViewport;
+        var fit = PictureInPictureLayout.Fit(viewport, pictureInPictureAspect);
+        if (requestSize)
+        {
+            width = fit.Right - fit.Left;
+            height = fit.Bottom - fit.Top;
+        }
+        int left = viewport.Left + ((viewport.Right - viewport.Left) - width) / 2;
+        int top = viewport.Top + ((viewport.Bottom - viewport.Top) - height) / 2;
+        bool move = current.Left != left || current.Top != top;
+        bool size = requestSize && (current.Right - current.Left != width || current.Bottom - current.Top != height);
+        if (move || size)
+        {
+            // Let the browser negotiate its size; don't suppress WINDOWPOSCHANGING
+            // or force FRAMECHANGED. Moving alone must not restart video layout.
+            uint flags = 0x0214u | (size ? 0u : 0x0001u) | (move ? 0u : 0x0002u);
+            Native.Check(Native.SetWindowPos(Window.Handle, 0, left, top, width, height, flags));
+            Native.Check(Native.GetWindowRect(Window.Handle, out current));
+        }
+        // Apply a crop only when the visible intersection changes. A browser's
+        // minimum window size may exceed a tiny tile even after aspect fitting.
+        width = Math.Max(1, current.Right - current.Left); height = Math.Max(1, current.Bottom - current.Top);
+        var crop = new Native.Rect
+        {
+            Left = Math.Clamp(viewport.Left - current.Left, 0, width),
+            Top = Math.Clamp(viewport.Top - current.Top, 0, height),
+            Right = Math.Clamp(viewport.Right - current.Left, 0, width),
+            Bottom = Math.Clamp(viewport.Bottom - current.Top, 0, height)
+        };
+        if (pictureInPictureClip is not { } previousClip || !SameBounds(crop, previousClip))
+        {
+            nint clip = Native.CreateRectRgn(crop.Left, crop.Top, crop.Right, crop.Bottom);
+            if (clip == 0) throw new InvalidOperationException("Could not create the PiP clipping region.");
+            if (Native.SetWindowRgn(Window.Handle, clip, true) == 0)
+            {
+                Native.DeleteObject(clip);
+                throw new InvalidOperationException("Could not clip PiP to its panel.");
+            }
+            regionApplied = true;
+            pictureInPictureClip = crop;
+        }
+        if (allowSizeChange) lastRequestedBounds = viewport;
+        Native.GetWindowRect(Window.Handle, out var settled);
+        lastActualBounds = settled;
+        PlacementDiagnostics = $"PiP viewport: {viewport}; aspect: {pictureInPictureAspect:F4}; actual window: {settled}; resize deferred: {!allowSizeChange}.";
+    }
+
+    void MaintainGameZOrder(nint container)
+    {
+        if (!KeepIndependentActivation) return;
+        nint host = Native.GetAncestor(container, 2);
+        // An independent game has no Perch owner to keep it above the workspace.
+        // Raise it without activation only when its wrapper is foreground and
+        // actually obscures it. Never raise over an unrelated foreground app.
+        if (Native.GetForegroundWindow() != host) return;
+        for (nint above = Native.GetWindow(host, 3); above != 0; above = Native.GetWindow(above, 3))
+            if (above == Window.Handle) return; // GW_HWNDPREV
+        Native.Check(Native.SetWindowPos(Window.Handle, 0, 0, 0, 0, 0, 0x0213));
+    }
+
+    public void ActivateForInput()
+    {
+        if (released || releasing || KeepPassive || !Native.IsWindow(Window.Handle)) return;
+        Native.FocusWindow(Window.Handle, nativeTopLevel: IsNativeDock || IsExpanded);
+    }
+
     static Native.Rect ContainerBounds(nint container)
     {
         if (!Native.GetWindowRect(container, out var bounds))
@@ -474,12 +601,11 @@ internal sealed class WindowLease
 
         if (IsNativeDock)
         {
-            Native.WindowValue(Window.Handle, -8, owner);
+            if (!KeepIndependentActivation) Native.WindowValue(Window.Handle, -8, owner);
             lastRequestedBounds = null;
             IsExpanded = true;
             Resize(container);
-            if (!KeepPassive)
-                Native.SetForegroundWindow(Window.Handle);
+            ActivateForInput();
             Resize(container);
             return;
         }
@@ -516,7 +642,7 @@ internal sealed class WindowLease
 
         if (IsNativeDock)
         {
-            Native.WindowValue(Window.Handle, -8, Native.GetAncestor(container, 2));
+            if (!KeepIndependentActivation) Native.WindowValue(Window.Handle, -8, Native.GetAncestor(container, 2));
             lastRequestedBounds = null;
             IsExpanded = false;
             Resize(container);
@@ -612,8 +738,10 @@ internal sealed class WindowLease
 
     public void SetDockVisible(bool show)
     {
-        if (IsNativeDock && !released && !releasing && Native.IsWindow(Window.Handle))
-            Native.ShowWindow(Window.Handle, show ? 8 : 0); // SW_SHOWNA / SW_HIDE
+        if (!IsNativeDock || released || releasing || !Native.IsWindow(Window.Handle)) return;
+        if (dockVisible == show && Native.IsWindowVisible(Window.Handle) == show) return;
+        Native.ShowWindow(Window.Handle, show ? 8 : 0); // SW_SHOWNA / SW_HIDE
+        dockVisible = show;
     }
 
     public void MaintainPassivePolicy()

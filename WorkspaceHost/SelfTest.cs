@@ -15,6 +15,8 @@ internal static class SelfTest
         var handlePath = path + ".handle";
         try
         {
+            VerifyTeamTimer();
+            BrowserSelfTest.VerifyModel();
             using (var watch = new OmniWatchController())
             {
                 string monitor = Path.Combine(AppContext.BaseDirectory, "omni-monitor.exe");
@@ -42,7 +44,7 @@ internal static class SelfTest
             {
                 health.Close();
             }
-            var p = new Profile();
+            var p = Profile.Classic();
             p.Panels[0].Assignments[0] = new()
             {
                 ProcessName = "fixture",
@@ -66,7 +68,7 @@ internal static class SelfTest
                 optionalProfile.Panels[1].Assignments[2].DefaultTool == DefaultToolKind.GitBash, "Optional tool settings and tags round trip");
             File.WriteAllText(path, "{\"Name\":\"Legacy profile\"}");
             Require(Profiles.Load(path).UseOmni && Profiles.Load(path).UseGitBash, "Legacy profile defaults");
-            var migration = new Profile();
+            var migration = Profile.Classic();
             migration.UseTaskManager = true;
             migration.Panels[1].Assignments[1] = new Assignment { ProcessName = "Taskmgr", Title = "Task Manager", DefaultTool = DefaultToolKind.TaskManager };
             Profiles.Save(path, migration);
@@ -79,6 +81,9 @@ internal static class SelfTest
             Require(DefaultTools.Matches(DefaultToolKind.Omni, new(0, "Omni monitor", "omni-monitor")), "Omni process matching");
             Require(DefaultTools.Matches(DefaultToolKind.GitBash, new(0, "Git Bash", "mintty")), "Git Bash matching");
             Require(!DefaultTools.Matches(DefaultToolKind.GitBash, new(0, "Other terminal", "mintty")), "Unidentified mintty is not mistaken for Git Bash");
+            Require(new WindowInfo(0, "Borderlands 2", "borderlands2").IsBorderlands2 &&
+                !new WindowInfo(0, "Borderlands 2", "fixture").IsBorderlands2,
+                "Borderlands compatibility uses process identity rather than a title match");
             Require(new WindowInfo(0, "Picture-in-Picture", "firefox").IsPictureInPicture, "Firefox PiP detection");
             Require(new WindowInfo(0, "Picture in Picture", "chrome").IsPictureInPicture, "Chromium PiP detection");
             Require(!new WindowInfo(0, "Picture-in-Picture", "fixture").IsPictureInPicture &&
@@ -179,7 +184,11 @@ internal static class SelfTest
             png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(preview));
             using (var stream = File.Create(Path.Combine(Path.GetTempPath(), "stallworth-workspace-preview.png")))
                 png.Save(stream);
+            ui.RunLayoutEditingSmokeTest();
+            ui.RunToolLaunchSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
+            ui.RunTeamTimerSmokeTest();
             ui.RunPictureInPictureSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
+            ui.RunPictureInPictureResizeSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunPanelResizeSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunOptionalToolsSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunOmniDockSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
@@ -189,16 +198,18 @@ internal static class SelfTest
             try
             {
                 ui.RunNativeDockSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
+
             }
             finally
             {
                 Native.SendMessageTimeout(foreign, 0x8003, 0, 0, 2, 1000, out _);
             }
+            bool gameForegroundVerified = ui.RunBorderlandsFocusSmokeTest(new(foreign, "Borderlands 2 fixture", "WorkspaceHost"));
             ui.RunCloseRestorationSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.Close();
             ui = null;
-            File.WriteAllText(log, "PASS: all-process Omni dashboard sampling; assigned/selected/text filters; dynamic release filtering; default Tools 02 tag; expand/return preserves dashboard; pause retains sample; resume reuses dashboard; opt-out disposes dashboard; legacy automatic Task Manager migration preserves manual assignments; Git Bash slot/default unchanged; idle grid and expanded PiP ticks issue no redundant placement/frame messages; expanded PiP follows movement/resize and settles; monitor disposal; scoped health diagnostics; PID isolation; passive PiP policy; native hosting and independent panels; panel resizing retains leases/anchors/popouts/paused Omni and releases only removed slots; BlueStacks toolbar visible on expand and slim on return; same native player retained; positioning and restoration regressions. Tests use isolated fixtures and read-only process samples; they do not manipulate live games, browsers or tools.");
+            File.WriteAllText(log, (gameForegroundVerified ? "Foreground activation verified. " : "SKIP: foreground assertions; Windows denied background test process activation. ") + "PASS: PiP aspect containment, resize debounce, asynchronous browser-size acceptance, minimum-size clipping and stable idle placement; explicit Omni/Git Bash tool placement without Tools panel; independent defaults; fresh-shell discovery; expand/release; explicit profile round trip and Omni restore; cancellation, timeout and failed-launch cleanup; Borderlands 2 retains independent ownership and native thread keyboard activation across keyboard entry, idle ticks, expand and return; no idle focus stealing; released game activation is inert; emulator placement rewrite resistance and desktop restoration; empty startup and saved empty profiles; adding/closing panels preserves other anchors; final panel can close; free panel positioning and size round trip; legacy weighted layout import; all-process Omni dashboard sampling; assigned/selected/text filters; dynamic release filtering; default Tools 02 tag; expand/return preserves dashboard; pause retains sample; resume reuses dashboard; opt-out disposes dashboard; legacy automatic Task Manager migration preserves manual assignments; Git Bash slot/default unchanged; idle grid and expanded PiP ticks issue no redundant placement/frame messages; expanded PiP follows movement/resize and settles; monitor disposal; scoped health diagnostics; PID isolation; passive PiP policy; native hosting and independent panels; panel resizing retains leases/anchors/popouts/paused Omni and releases only removed slots; BlueStacks toolbar visible on expand and slim on return; same native player retained; positioning and restoration regressions. Tests use isolated fixtures and read-only process samples; they do not manipulate live games, browsers or tools.");
             return 0;
         }
         catch (Exception ex)
@@ -221,6 +232,38 @@ internal static class SelfTest
             if (File.Exists(handlePath))
                 File.Delete(handlePath);
         }
+    }
+
+    static void VerifyTeamTimer()
+    {
+        var now = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+        var timer = new TeamTimer { Name = "Sea Chickens", DurationSeconds = 300 };
+        timer.Reset();
+        timer.Start(now);
+        Require(timer.Remaining(now.AddSeconds(37)) == 263, "Timer elapsed time");
+        timer.Pause(now.AddSeconds(37));
+        Require(timer.Remaining(now.AddHours(1)) == 263, "Paused timer does not advance");
+        timer.Start(now.AddHours(1));
+        Require(timer.Remaining(now.AddHours(1).AddSeconds(64)) == 199, "Timer resumes remaining duration");
+        Require(timer.Complete(now.AddHours(2)) && !timer.Complete(now.AddHours(3)) && timer.RemainingSeconds == 0,
+            "Delayed tick completes once without a negative countdown");
+        timer.Start(now.AddHours(3));
+        Require(timer.Remaining(now.AddHours(3)) == 300, "Completed timer restarts full duration");
+        var profile = Profile.Classic();
+        profile.Panels[0].Timers[0] = timer;
+        var saved = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            Profiles.Save(saved, profile);
+            var restored = Profiles.Load(saved).Panels[0].Timers[0];
+            Require(restored.Name == timer.Name && restored.Remaining(now.AddHours(3).AddSeconds(120)) == 180,
+                "Profile preserves timer name and absolute running deadline");
+            profile.Panels[0].Assignments[0] = new Assignment { ProcessName = "fixture", Title = "fixture" };
+            bool rejected = false;
+            try { profile.Validate(); } catch (InvalidDataException) { rejected = true; }
+            Require(rejected, "Profile rejects overlapping app and timer tiles");
+        }
+        finally { if (File.Exists(saved)) File.Delete(saved); }
     }
 
     static void Require(bool condition, string name)

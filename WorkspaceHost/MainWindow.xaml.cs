@@ -43,15 +43,19 @@ public partial class MainWindow : Window
         MenuItem ExpandAction,
         DockPanel Header)
     {
+        public object? ToolLaunch { get; set; }
+        public TeamTimerView? TimerView { get; set; }
+        public BrowserTileView? BrowserView { get; set; }
         public OmniDashboardView? OmniView
         {
             get; set;
         }
     }
 
-    static bool IsOccupied(Cell cell) => cell.Surface.Lease != null || cell.OmniView != null;
-    string CellTitle(Cell cell) => cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
-        cell.Surface.Lease?.Window.Title ?? "Empty";
+    static bool IsOccupied(Cell cell) => cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null;
+    string CellTitle(Cell cell) => cell.ToolLaunch != null ? "Starting Git Bash..." : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
+        cell.BrowserView != null ? cell.BrowserView.PageTitle :
+        cell.TimerView != null ? cell.Panel.Timers[cell.Index].Name : cell.Surface.Lease?.Window.Title ?? "Empty";
 
     sealed record ExpandedPlayer(Window Window, Grid Home, Border Placeholder);
     public MainWindow() : this(true)
@@ -166,15 +170,12 @@ public partial class MainWindow : Window
             else
             {
                 omniAutoPaused = false;
-                var cell = cells.FirstOrDefault(c => c.Panel.Name.Equals("Tools", StringComparison.OrdinalIgnoreCase) && c.Index == 1);
-                if (cell == null)
-                    throw new InvalidOperationException("Add a Tools panel with a second tile to dock Omni.");
-                if (IsOccupied(cell) && cell.OmniView == null)
-                    throw new InvalidOperationException("Tools 02 is occupied. Release its app before docking Omni.");
-                AttachOmniTool(cell);
+                var cell = cells.FirstOrDefault(c => c.OmniView != null);
+                if (cell != null) AttachOmniTool(cell);
+                else AttachOmniTool(EmptyToolCell(), explicitTool: true);
             }
             if (!closing)
-                Status.Text = OmniRunning ? "Omni watch is running in Tools 02." : "Omni watch stopped. Instances are unchanged.";
+                Status.Text = OmniRunning ? "Omni watch is running." : "Omni watch stopped. Instances are unchanged.";
         }
         catch (Exception error)
         {
@@ -222,12 +223,24 @@ public partial class MainWindow : Window
         DescribeWindow(new WindowInteropHelper(this).Handle, "Host native window");
         foreach (var cell in cells.Where(IsOccupied))
         {
+            if (cell.BrowserView != null)
+            {
+                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in browser; zoom={cell.Panel.Browsers[cell.Index].Zoom:P0}");
+                continue;
+            }
+            if (cell.TimerView != null)
+            {
+                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: timer {cell.Panel.Timers[cell.Index].Name}");
+                continue;
+            }
             if (cell.OmniView != null)
             {
                 report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: Omni dashboard; running={OmniRunning}; source=native Omni DLL");
                 continue;
             }
             var lease = cell.Surface.Lease!;
+            var input = Native.InputState(lease.Window.Handle);
+            report.AppendLine($"  Native input: active=0x{input.Active:X}; focus=0x{input.Focus:X}; capture=0x{input.Capture:X}; independent activation={lease.KeepIndependentActivation}");
             report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: {lease.Window.Title}; native={lease.IsNativeDock}; expanded={lease.IsExpanded}; passivePiP={lease.KeepPassive}");
             report.AppendLine($"  WPF tile screen bounds: {cell.Surface.ScreenBounds()}; visible={cell.Surface.IsVisible}");
             DescribeWindow(cell.Surface.Handle, "Native layout anchor");
@@ -264,13 +277,12 @@ public partial class MainWindow : Window
     void CaptureWeights()
     {
         profile.Name = ProfileName.Text.Trim();
-        for (int i = 0; i < profile.Panels.Count; i++)
-            if (Workspace.ColumnDefinitions.Count > i * 2)
-                profile.Panels[i].Weight = Math.Max(0.1, Workspace.ColumnDefinitions[i * 2].Width.Value);
+
     }
 
     void Release(Cell cell, bool forget)
     {
+        cell.ToolLaunch = null;
         if (expandedCells.ContainsKey(cell))
         {
             // Restore the desktop window before dismantling its wrapper. Going
@@ -284,14 +296,31 @@ public partial class MainWindow : Window
             cell.OmniView.Dispose();
             ((Grid)cell.OmniView.Parent).Children.Remove(cell.OmniView);
             cell.OmniView = null;
-            
+
+        }
+        if (cell.BrowserView != null)
+        {
+            var view = cell.BrowserView;
+            cell.BrowserView = null;
+            view.Dispose();
+            ((Grid)view.Parent).Children.Remove(view);
+        }
+        if (cell.TimerView != null)
+        {
+            cell.TimerView.Dispose();
+            ((Grid)cell.TimerView.Parent).Children.Remove(cell.TimerView);
+            cell.TimerView = null;
         }
         cell.Surface.Release();
         cell.ExpandAction.IsEnabled = false;
         cell.Surface.Visibility = Visibility.Collapsed;
         cell.Hint.Visibility = Visibility.Visible;
         if (forget)
+        {
             cell.Panel.Assignments.Remove(cell.Index);
+            cell.Panel.Timers.Remove(cell.Index);
+            cell.Panel.Browsers.Remove(cell.Index);
+        }
         UpdateLabel(cell);
     }
 
@@ -319,6 +348,8 @@ public partial class MainWindow : Window
     void UpdateLabel(Cell cell)
     {
         cell.Label.Text = $"{cell.Index + 1:00}  " + (IsOccupied(cell) ? CellTitle(cell) :
+            cell.Panel.Browsers.ContainsKey(cell.Index) ? "Web browser - saved" :
+            cell.Panel.Timers.TryGetValue(cell.Index, out var timer) ? timer.Name + " · timer" :
             cell.Panel.Assignments.TryGetValue(cell.Index, out var a) ? a.Title + " · waiting" : "Empty");
     }
 
@@ -334,65 +365,114 @@ public partial class MainWindow : Window
         expandedCells.Clear();
         panelLayouts.Clear();
         Workspace.Children.Clear();
-        Workspace.ColumnDefinitions.Clear();
+        panelFrames.Clear();
         ProfileName.Text = profile.Name;
         ActiveProfile.Text = "Profile: " + profile.Name;
         syncingToolOptions = true;
         DefaultOmni.IsChecked = profile.UseOmni;
         DefaultGitBash.IsChecked = profile.UseGitBash;
         syncingToolOptions = false;
-        for (int p = 0; p < profile.Panels.Count; p++)
+        double totalWeight = profile.Panels.Sum(p => p.Weight);
+        double offset = 0;
+        foreach (var panel in profile.Panels)
         {
-            var panel = profile.Panels[p];
-            Workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(panel.Weight, GridUnitType.Star), MinWidth = 120 });
-            var outer = new DockPanel();
-            Grid.SetColumn(outer, p * 2);
-            Workspace.Children.Add(outer);
-            var title = new TextBlock
+            if (panel.X == null)
             {
-                Text = $"{panel.Name}  /  {panel.Columns} columns × {panel.Rows} rows",
-                Margin = new Thickness(5, 0, 5, 8),
-                Foreground = Brushes.LightSteelBlue
-            };
-            var panelMenu = new ContextMenu();
-            var configure = new MenuItem { Header = "Configure panel..." };
-            configure.Click += (_, _) => { PanelChoice.SelectedIndex = profile.Panels.IndexOf(panel); ConfigurePanels(this, new RoutedEventArgs()); };
-            panelMenu.Items.Add(configure);
-            var removePanel = new MenuItem { Header = "Remove panel" };
-            removePanel.Click += (_, _) => { PanelChoice.SelectedIndex = profile.Panels.IndexOf(panel); RemovePanel(this, new RoutedEventArgs()); };
-            panelMenu.Items.Add(removePanel);
-            title.ContextMenu = panelMenu;
-            DockPanel.SetDock(title, Dock.Top);
-            outer.Children.Add(title);
-            var grid = new Grid();
-            panelLayouts[panel] = (grid, title);
-            outer.Children.Add(grid);
-            for (int r = 0; r < panel.Rows; r++)
-                grid.RowDefinitions.Add(new RowDefinition());
-            for (int col = 0; col < panel.Columns; col++)
-                grid.ColumnDefinitions.Add(new ColumnDefinition());
-            for (int i = 0; i < panel.Rows * panel.Columns; i++)
-                CreateCell(panel, i, grid);
-
-            if (p < profile.Panels.Count - 1)
-            {
-                Workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-                var splitter = new GridSplitter
-                {
-                    Width = 6,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Background = new SolidColorBrush(Color.FromRgb(51, 66, 86)),
-                    ResizeDirection = GridResizeDirection.Columns,
-                    ResizeBehavior = GridResizeBehavior.PreviousAndNext
-                };
-                Grid.SetColumn(splitter, p * 2 + 1);
-                Workspace.Children.Add(splitter);
+                panel.X = offset;
+                panel.Y = 0;
+                panel.Width = panel.Weight / totalWeight;
+                panel.Height = 1;
             }
+            offset += panel.Weight / totalWeight;
+            CreatePanel(panel);
         }
+        UpdateEmptyWorkspace();
+        ArrangePanels();
 
         PanelChoice.ItemsSource = profile.Panels.Select(p => p.Name).ToList();
         PanelChoice.SelectedIndex = 0;
         QueueOptionalTools();
+    }
+
+    readonly Dictionary<PanelProfile, Border> panelFrames = new();
+
+    void WorkspaceSizeChanged(object sender, SizeChangedEventArgs e) => ArrangePanels();
+
+    void ArrangePanels()
+    {
+        foreach (var (panel, frame) in panelFrames)
+        {
+            frame.Width = Math.Max(1, Workspace.ActualWidth * panel.Width);
+            frame.Height = Math.Max(1, Workspace.ActualHeight * panel.Height);
+            Canvas.SetLeft(frame, Math.Clamp(panel.X ?? 0, 0, Math.Max(0, 1 - panel.Width)) * Workspace.ActualWidth);
+            Canvas.SetTop(frame, Math.Clamp(panel.Y, 0, Math.Max(0, 1 - panel.Height)) * Workspace.ActualHeight);
+        }
+        ResizeDockedWindows();
+    }
+
+    void UpdateEmptyWorkspace() => EmptyWorkspace.Visibility = profile.Panels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    void SelectPanel(PanelProfile panel)
+    {
+        PanelChoice.SelectedIndex = profile.Panels.IndexOf(panel);
+        // Bring the selected panel above overlapping panels.
+        foreach (var frame in panelFrames.Values) Canvas.SetZIndex(frame, 0);
+        Canvas.SetZIndex(panelFrames[panel], 1);
+    }
+
+    void CreatePanel(PanelProfile panel)
+    {
+        var frame = new Border { BorderBrush = Brushes.SlateGray, BorderThickness = new Thickness(1), Background = Background };
+        panelFrames[panel] = frame;
+        Workspace.Children.Add(frame);
+        var shell = new Grid();
+        frame.Child = shell;
+        shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        shell.RowDefinitions.Add(new RowDefinition());
+        shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
+        var header = new DockPanel { Background = new SolidColorBrush(Color.FromRgb(30, 42, 59)) };
+        shell.Children.Add(header);
+        var close = new Button { Content = "X", ToolTip = "Close panel and release its applications", Padding = new Thickness(6, 0, 6, 0) };
+        DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
+        close.Click += (_, _) => { SelectPanel(panel); RemovePanel(this, new RoutedEventArgs()); };
+        var configure = new Button { Content = "Configure", Padding = new Thickness(6, 0, 6, 0) };
+        DockPanel.SetDock(configure, Dock.Right); header.Children.Add(configure);
+        configure.Click += (_, _) => { SelectPanel(panel); ConfigurePanels(this, new RoutedEventArgs()); };
+        var title = new TextBlock { Text = $"{panel.Name}  /  {panel.Columns} columns x {panel.Rows} rows", Margin = new Thickness(6), TextTrimming = TextTrimming.CharacterEllipsis };
+        var move = new System.Windows.Controls.Primitives.Thumb { Cursor = Cursors.SizeAll, ToolTip = "Drag to move panel" };
+        var dragVisual = new FrameworkElementFactory(typeof(Border));
+        dragVisual.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        move.Template = new ControlTemplate(typeof(System.Windows.Controls.Primitives.Thumb))
+        {
+            VisualTree = dragVisual
+        };
+        var titleArea = new Grid(); titleArea.Children.Add(title); titleArea.Children.Add(move); header.Children.Add(titleArea);
+        move.DragStarted += (_, _) => SelectPanel(panel);
+        move.DragDelta += (_, e) =>
+        {
+            if (Workspace.ActualWidth <= 0 || Workspace.ActualHeight <= 0) return;
+            panel.X = Math.Clamp((panel.X ?? 0) + e.HorizontalChange / Workspace.ActualWidth, 0, Math.Max(0, 1 - panel.Width));
+            panel.Y = Math.Clamp(panel.Y + e.VerticalChange / Workspace.ActualHeight, 0, Math.Max(0, 1 - panel.Height));
+            ArrangePanels();
+        };
+        // A transparent background makes the entire title a drag target.
+
+        var grid = new Grid(); Grid.SetRow(grid, 1); shell.Children.Add(grid);
+        panelLayouts[panel] = (grid, title);
+        for (int r = 0; r < panel.Rows; r++) grid.RowDefinitions.Add(new RowDefinition());
+        for (int c = 0; c < panel.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+        for (int i = 0; i < panel.Rows * panel.Columns; i++) CreateCell(panel, i, grid);
+        var resize = new System.Windows.Controls.Primitives.Thumb { Width = 18, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.SizeNWSE, ToolTip = "Drag to resize panel" };
+        Grid.SetRow(resize, 2); shell.Children.Add(resize);
+        resize.DragStarted += (_, _) => SelectPanel(panel);
+        resize.DragDelta += (_, e) =>
+        {
+            if (Workspace.ActualWidth <= 0 || Workspace.ActualHeight <= 0) return;
+            double maxWidth = 1 - (panel.X ?? 0), maxHeight = 1 - panel.Y;
+            panel.Width = Math.Clamp(panel.Width + e.HorizontalChange / Workspace.ActualWidth, Math.Min(220 / Workspace.ActualWidth, maxWidth), maxWidth);
+            panel.Height = Math.Clamp(panel.Height + e.VerticalChange / Workspace.ActualHeight, Math.Min(150 / Workspace.ActualHeight, maxHeight), maxHeight);
+            ArrangePanels();
+        };
     }
 
     void CreateCell(PanelProfile panel, int i, Grid grid)
@@ -434,8 +514,15 @@ public partial class MainWindow : Window
             IsEnabled = false
         };
         var options = new ContextMenu();
+        var timerAction = new MenuItem { Header = "Add _timer...", ToolTip = "Add a named visual countdown in this tile." };
         options.Items.Add(expand);
         options.Items.Add(assign);
+        options.Items.Add(timerAction);
+        var browserAction = new MenuItem { Header = "Add _web browser", ToolTip = "Browse directly in this tile, with page scrolling and zoom." };
+        options.Items.Add(browserAction);
+        var omniAction = new MenuItem { Header = "Launch _Omni dashboard" };
+        var gitAction = new MenuItem { Header = "Launch _Git Bash" };
+        options.Items.Add(omniAction); options.Items.Add(gitAction);
         options.Items.Add(new Separator { Style = (Style)FindResource("TileMenuSeparator") });
         options.Items.Add(release);
         var optionsButton = new Button
@@ -485,19 +572,43 @@ public partial class MainWindow : Window
         };
         content.Children.Add(surface);
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
+        browserAction.Click += (_, _) => Guard(() =>
+        {
+            if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for the browser.");
+            cell.Panel.Browsers[cell.Index] = new BrowserTile();
+            AttachBrowser(cell);
+        });
+        omniAction.Click += (_, _) => Guard(() =>
+        {
+            if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for Omni.");
+            AttachOmniTool(cell, explicitTool: true);
+        });
+        gitAction.Click += async (_, _) =>
+        {
+            try { await LaunchGitBashAsync(cell); }
+            catch (Exception error) { if (!closing) Status.Text = error.Message; }
+        };
         surface.PlacementFailed += _ => Status.Text = $"{label.Text}: app movement interrupted; restoring its position. Drag the Perch panel's title bar to move it.";
         cells.Add(cell);
         UpdateLabel(cell);
+        if (panel.Timers.ContainsKey(i)) AttachTimer(cell);
+        if (panel.Browsers.ContainsKey(i)) AttachBrowser(cell);
         options.Opened += (_, _) =>
         {
-            release.IsEnabled = IsOccupied(cell) || cell.Panel.Assignments.ContainsKey(cell.Index);
+            release.IsEnabled = IsOccupied(cell) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
+            browserAction.IsEnabled = !IsOccupied(cell);
+            omniAction.IsEnabled = !IsOccupied(cell);
+            gitAction.IsEnabled = !IsOccupied(cell);
+            timerAction.IsEnabled = !IsOccupied(cell) || cell.TimerView != null;
+            timerAction.Header = cell.TimerView != null ? "Edit _timer..." : "Add _timer...";
             assign.IsEnabled = WindowList.SelectedItem is WindowInfo;
-            expand.ToolTip = expand.IsEnabled ? "Open this player in its own popout panel." : "Assign an app to this tile first.";
+            expand.ToolTip = expand.IsEnabled ? "Open this tile in its own resizable panel." : "Assign an app or add a tool to this tile first.";
             assign.ToolTip = assign.IsEnabled ? "Assign the selected sidebar application to this tile." : "Select an application in the sidebar first.";
-            release.ToolTip = cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
+            release.ToolTip = cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
                 release.IsEnabled ? "Return the app to the desktop and clear this assignment." : "No app is assigned to this tile.";
         };
         expand.Click += (_, _) => Guard(() => TogglePlayer(cell));
+        timerAction.Click += (_, _) => Guard(() => ConfigureTeamTimer(cell));
         label.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ClickCount == 2)
@@ -539,6 +650,7 @@ public partial class MainWindow : Window
         profile.UseGitBash = DefaultGitBash.IsChecked == true;
         foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
         {
+            if (view.Terminal.ManuallyOpened) continue;
             if (!profile.UseGitBash) view.Terminal.Release();
             else view.Terminal.ResumeAutomaticLoading();
         }
@@ -548,7 +660,7 @@ public partial class MainWindow : Window
         foreach (var cell in cells)
         {
             if (cell.Panel.Assignments.TryGetValue(cell.Index, out var assignment) &&
-                assignment.DefaultTool is { } tool && !DefaultTools.Enabled(profile, tool))
+                !assignment.ExplicitTool && assignment.DefaultTool is { } tool && !DefaultTools.Enabled(profile, tool))
                 Release(cell, true);
         }
         Refresh();
@@ -578,7 +690,7 @@ public partial class MainWindow : Window
 
     async Task ApplyOptionalToolsAsync()
     {
-        if (loadingOptionalTools || closing || !allowOptionalTools || pauseOptionalTools)
+        if (loadingOptionalTools || closing || !allowOptionalTools || pauseOptionalTools || cells.Any(c => c.ToolLaunch != null))
             return;
         loadingOptionalTools = true;
         int generation = layoutGeneration;
@@ -592,7 +704,7 @@ public partial class MainWindow : Window
                     return;
                 if (!DefaultTools.Enabled(profile, tool))
                     continue;
-                if (tool == DefaultToolKind.GitBash && cells.Select(c => c.OmniView).OfType<OmniDashboardView>().FirstOrDefault() is { } dashboard)
+                if (tool == DefaultToolKind.GitBash && cells.Where(c => c.OmniView != null && c.Panel.Assignments.TryGetValue(c.Index, out var a) && !a.ExplicitTool).Select(c => c.OmniView).FirstOrDefault() is { } dashboard)
                 {
                     if (!dashboard.Terminal.AutoPaused)
                         await OpenOmniTerminalAsync(dashboard);
@@ -602,6 +714,8 @@ public partial class MainWindow : Window
                     c.Index == DefaultTools.Slot(tool));
                 if (cell == null)
                     continue;
+                if (cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
+                    (cell.Panel.Assignments.TryGetValue(cell.Index, out var explicitAssignment) && explicitAssignment.ExplicitTool)) continue;
                 if (tool == DefaultToolKind.Omni && cell.OmniView != null)
                 {
                     if (!omniAutoPaused)
@@ -682,21 +796,22 @@ public partial class MainWindow : Window
         }
     }
 
-    void AttachDefaultTool(Cell cell, WindowInfo window, DefaultToolKind tool)
+    void AttachDefaultTool(Cell cell, WindowInfo window, DefaultToolKind tool, bool explicitTool = false)
     {
         Attach(cell, window);
         cell.Panel.Assignments[cell.Index].DefaultTool = tool;
+        cell.Panel.Assignments[cell.Index].ExplicitTool = explicitTool;
     }
 
     IEnumerable<WindowInfo> HostedWindows() => cells.Select(c => c.Surface.Lease?.Window)
         .Concat(cells.Select(c => c.OmniView?.Terminal.Window)).OfType<WindowInfo>();
 
-    async Task OpenOmniTerminalAsync(OmniDashboardView dashboard)
+    async Task OpenOmniTerminalAsync(OmniDashboardView dashboard, bool explicitRequest = false)
     {
         if (dashboard.Terminal.Window != null || !openingTerminals.Add(dashboard)) return;
         int generation = layoutGeneration;
-        bool Current() => !closing && generation == layoutGeneration && profile.UseGitBash &&
-            !pauseOptionalTools && cells.Any(c => c.OmniView == dashboard);
+        bool Current() => !closing && generation == layoutGeneration && (explicitRequest || profile.UseGitBash) &&
+            (explicitRequest || !pauseOptionalTools) && cells.Any(c => c.OmniView == dashboard);
         dashboard.Terminal.SetBusy(true);
         try
         {
@@ -704,7 +819,7 @@ public partial class MainWindow : Window
             // Move only an automatic Git Bash assignment. Manual tiles remain owned
             // by their user even when the optional tools are reloaded.
             var previous = cells.FirstOrDefault(c => c.Surface.Lease != null &&
-                c.Panel.Assignments.TryGetValue(c.Index, out var a) && a.DefaultTool == DefaultToolKind.GitBash);
+                c.Panel.Assignments.TryGetValue(c.Index, out var a) && !a.ExplicitTool && a.DefaultTool == DefaultToolKind.GitBash);
             List<WindowInfo> Candidates() => Native.Windows().Where(w => DefaultTools.Matches(DefaultToolKind.GitBash, w) &&
                 !HostedWindows().Any(app => app.Handle == w.Handle)).ToList();
             WindowInfo? window = previous?.Surface.Lease?.Window;
@@ -731,6 +846,7 @@ public partial class MainWindow : Window
             dashboard.SelectTerminal();
             if (previous != null) Release(previous, true);
             dashboard.Terminal.Attach(window);
+            dashboard.Terminal.ManuallyOpened = explicitRequest;
             Refresh();
             Status.Text = "Git Bash is docked in Omni's Terminal tab.";
         }
@@ -753,13 +869,13 @@ public partial class MainWindow : Window
             .ToDictionary(g => g.Key, g => string.Join(" / ", g.Select(a => a.Title).Distinct()));
     }
 
-    void AttachOmniTool(Cell cell, string? image = null)
+    void AttachOmniTool(Cell cell, string? image = null, bool explicitTool = false)
     {
         if (cell.OmniView != null)
         {
             cell.OmniView!.Start();
             UpdateWatchButton();
-            Status.Text = "Omni dashboard is running in Tools 02.";
+            Status.Text = $"Omni dashboard is running in {cell.Panel.Name}, tile {cell.Index + 1:00}.";
             return;
         }
         Release(cell, true);
@@ -768,8 +884,7 @@ public partial class MainWindow : Window
         view.Terminal.OpenRequested += async () =>
         {
             pauseOptionalTools = false;
-            DefaultGitBash.IsChecked = true;
-            await OpenOmniTerminalAsync(view);
+            await OpenOmniTerminalAsync(view, explicitRequest: true);
         };
         view.Terminal.Changed += () => FilterChanged(this, null!);
         view.StateChanged += UpdateWatchButton;
@@ -780,19 +895,108 @@ public partial class MainWindow : Window
         {
             ProcessName = "omni-monitor",
             Title = "Omni dashboard",
-            DefaultTool = DefaultToolKind.Omni
+            DefaultTool = DefaultToolKind.Omni,
+            ExplicitTool = explicitTool
         };
         try
         {
             cell.OmniView!.Start();
             UpdateWatchButton();
-            Status.Text = "Omni dashboard is running in Tools 02.";
+            Status.Text = $"Omni dashboard is running in {cell.Panel.Name}, tile {cell.Index + 1:00}.";
         }
         catch
         {
             Release(cell, true);
             throw;
         }
+    }
+
+    void AddBrowserTool(object sender, RoutedEventArgs e) => Guard(() =>
+    {
+        var cell = EmptyToolCell();
+        cell.Panel.Browsers[cell.Index] = new BrowserTile();
+        AttachBrowser(cell);
+        Status.Text = "Browser added. Enter an address or search; use zoom for small tiles, or Expand for more room.";
+    });
+
+    void AttachBrowser(Cell cell, string? userDataFolder = null)
+    {
+        var settings = cell.Panel.Browsers[cell.Index];
+        Release(cell, true);
+        cell.Panel.Browsers[cell.Index] = settings;
+        var view = new BrowserTileView(settings, userDataFolder);
+        cell.BrowserView = view;
+        view.TitleChanged += () => { if (cell.BrowserView == view) UpdateLabel(cell); };
+        ((Grid)cell.Surface.Parent).Children.Add(view);
+        cell.Hint.Visibility = Visibility.Collapsed;
+        cell.ExpandAction.IsEnabled = true;
+        UpdateLabel(cell);
+    }
+
+    void AttachTimer(Cell cell)
+    {
+        var settings = cell.Panel.Timers[cell.Index];
+        Release(cell, true);
+        cell.Panel.Timers[cell.Index] = settings;
+        var view = new TeamTimerView(settings);
+        cell.TimerView = view;
+        view.EditRequested += () => Guard(() => ConfigureTeamTimer(cell));
+        ((Grid)cell.Surface.Parent).Children.Add(view);
+        cell.Hint.Visibility = Visibility.Collapsed;
+        cell.ExpandAction.IsEnabled = true;
+        UpdateLabel(cell);
+    }
+
+    void ConfigureTeamTimer(Cell cell)
+    {
+        if (IsOccupied(cell) && cell.TimerView == null)
+            throw new InvalidOperationException("Choose an empty tile for the timer.");
+        var settings = cell.Panel.Timers.GetValueOrDefault(cell.Index) ?? new TeamTimer();
+        var body = new StackPanel { Margin = new Thickness(15) };
+        body.Children.Add(new TextBlock { Text = "Timer name" });
+        var name = new TextBox { Text = settings.Name };
+        body.Children.Add(name);
+        body.Children.Add(new TextBlock { Text = "Duration (hours:minutes:seconds)", Margin = new Thickness(0, 10, 0, 0) });
+        var duration = new TextBox { Text = $"{settings.DurationSeconds / 3600:00}:{settings.DurationSeconds / 60 % 60:00}:{settings.DurationSeconds % 60:00}" };
+        body.Children.Add(duration);
+        var presets = new WrapPanel();
+        foreach (int minutes in new[] { 5, 15, 30, 60 })
+        {
+            int value = minutes;
+            var preset = new Button { Content = $"{minutes} min", Padding = new Thickness(7, 3, 7, 3) };
+            preset.Click += (_, _) => duration.Text = $"{value / 60:00}:{value % 60:00}:00";
+            presets.Children.Add(preset);
+        }
+        body.Children.Add(presets);
+        var error = new TextBlock { Foreground = Brushes.LightSalmon, TextWrapping = TextWrapping.Wrap };
+        body.Children.Add(error);
+        var dialog = OptionsDialog("Timer", body);
+        DarkTitleBar.Attach(dialog);
+        var save = new Button { Content = "Save timer", IsDefault = true };
+        save.Click += (_, _) =>
+        {
+            var parts = duration.Text.Trim().Split(':');
+            if (string.IsNullOrWhiteSpace(name.Text) || name.Text.Trim().Length > 100 || parts.Length != 3 ||
+                !int.TryParse(parts[0], out int hours) || hours is < 0 or > 168 ||
+                !int.TryParse(parts[1], out int minutes) || minutes is < 0 or > 59 ||
+                !int.TryParse(parts[2], out int seconds) || seconds is < 0 or > 59 ||
+                hours * 3600 + minutes * 60 + seconds is < 1 or > 604800)
+            {
+                error.Text = "Enter a timer name (up to 100 characters) and a duration from 00:00:01 to 168:00:00.";
+                return;
+            }
+            int total = hours * 3600 + minutes * 60 + seconds;
+            settings.Name = name.Text.Trim();
+            if (settings.DurationSeconds != total) { settings.DurationSeconds = total; settings.Reset(); }
+            cell.Panel.Timers[cell.Index] = settings;
+            if (cell.TimerView != null) { cell.TimerView.RefreshSettings(); UpdateLabel(cell); }
+            else AttachTimer(cell);
+            dialog.DialogResult = true;
+        };
+        body.Children.Add(save);
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        body.Children.Add(cancel);
+        dialog.ShowDialog();
     }
 
     void Attach(Cell cell, WindowInfo window)
@@ -810,6 +1014,7 @@ public partial class MainWindow : Window
         try
         {
             cell.Surface.Attach(window);
+            cell.Surface.QueueGameActivation();
             cell.Panel.Assignments[cell.Index] = new()
             {
                 ProcessName = window.ProcessName,
@@ -831,6 +1036,7 @@ public partial class MainWindow : Window
 
     void TogglePlayer(Cell cell)
     {
+        if (cell.ToolLaunch != null) return;
         if (!IsOccupied(cell))
             return;
 
@@ -943,6 +1149,7 @@ public partial class MainWindow : Window
         expandedCells.Remove(cell);
         cell.ExpandAction.Header = "_Expand";
         expanded.Window.Close();
+        cell.Surface.QueueGameActivation();
         cell.Hint.Visibility = Visibility.Collapsed;
         cell.Surface.ResizeAttachedWindow();
         Status.Text = "Returned to the grid. Assignments and panel sizes are unchanged.";
@@ -958,6 +1165,13 @@ public partial class MainWindow : Window
 
     void ResizeDockedWindows()
     {
+        // Independent games do not inherit minimize/restore from a Perch owner.
+        foreach (var cell in cells.Where(c => c.Surface.Lease is { KeepIndependentActivation: true }))
+        {
+            var wrapper = Window.GetWindow(cell.Tile);
+            cell.Surface.Lease!.SetDockVisible(cell.Surface.IsVisible && wrapper is { IsVisible: true } &&
+                wrapper.WindowState != WindowState.Minimized && WindowState != WindowState.Minimized);
+        }
         if (WindowState == WindowState.Minimized)
             return;
 
@@ -1007,6 +1221,8 @@ public partial class MainWindow : Window
         panel.Columns = columns;
         panel.Rows = rows;
         foreach (int key in panel.Assignments.Keys.Where(k => k >= capacity).ToList()) panel.Assignments.Remove(key);
+        foreach (int key in panel.Timers.Keys.Where(k => k >= capacity).ToList()) panel.Timers.Remove(key);
+        foreach (int key in panel.Browsers.Keys.Where(k => k >= capacity).ToList()) panel.Browsers.Remove(key);
         while (layout.Grid.RowDefinitions.Count > rows) layout.Grid.RowDefinitions.RemoveAt(layout.Grid.RowDefinitions.Count - 1);
         while (layout.Grid.RowDefinitions.Count < rows) layout.Grid.RowDefinitions.Add(new RowDefinition());
         while (layout.Grid.ColumnDefinitions.Count > columns) layout.Grid.ColumnDefinitions.RemoveAt(layout.Grid.ColumnDefinitions.Count - 1);
@@ -1033,33 +1249,55 @@ public partial class MainWindow : Window
         if (profile.Panels.Count >= 6)
             throw new InvalidOperationException("Maximum six panels.");
         CaptureWeights();
-        profile.Panels.Add(new()
+        int number = 1;
+        while (profile.Panels.Any(p => p.Name == $"Panel {number}")) number++;
+        var panel = new PanelProfile
         {
-            Name = $"Panel {profile.Panels.Count + 1}",
-            Columns = 1,
-            Rows = 2,
-            Weight = 1
-        });
-        Build();
-        Refresh();
+            Name = $"Panel {number}", Columns = 1, Rows = 2, Weight = 1,
+            X = Math.Min(0.4, profile.Panels.Count * 0.04), Y = Math.Min(0.3, profile.Panels.Count * 0.04)
+        };
+        profile.Panels.Add(panel);
+        CreatePanel(panel);
+        PanelChoice.ItemsSource = profile.Panels.Select(p => p.Name).ToList();
+        SelectPanel(panel);
+        UpdateEmptyWorkspace();
+        ArrangePanels();
+        Status.Text = "Panel added. Drag its title to move, use the lower-right grip to resize, or Configure to change its name and grid.";
     });
     void RemovePanel(object s, RoutedEventArgs e) => Guard(() =>
     {
-        if (profile.Panels.Count == 1)
-            return;
         var i = PanelChoice.SelectedIndex;
-        if (i < 0)
-            return;
-        CaptureWeights();
-        ReleaseEvery(false);
+        if (i < 0 || i >= profile.Panels.Count) return;
+        var panel = profile.Panels[i];
+        layoutGeneration++;
+        foreach (var cell in cells.Where(c => c.Panel == panel).ToList())
+        {
+            Release(cell, true);
+            cell.Surface.Dispose();
+            cells.Remove(cell);
+        }
+        Workspace.Children.Remove(panelFrames[panel]);
+        panelFrames.Remove(panel);
+        panelLayouts.Remove(panel);
         profile.Panels.RemoveAt(i);
+        PanelChoice.ItemsSource = profile.Panels.Select(p => p.Name).ToList();
+        PanelChoice.SelectedIndex = Math.Min(i, profile.Panels.Count - 1);
+        UpdateEmptyWorkspace();
+        Refresh();
+        Status.Text = "Panel closed. Its applications were released to the desktop.";
+    });
+    void NewLayout(object s, RoutedEventArgs e) => Guard(() =>
+    {
+        profile = new();
+        profilePath = null;
         Build();
         Refresh();
+        Status.Text = "Empty workspace. Add a panel to create a new layout.";
     });
     void ScreenshotLayout(object s, RoutedEventArgs e) => Guard(() =>
     {
         ReleaseEvery(false);
-        profile = new();
+        profile = Profile.Classic();
         profilePath = null;
         Build();
         Refresh();
@@ -1126,20 +1364,31 @@ public partial class MainWindow : Window
     }
     void ConfigurePanels(object s, RoutedEventArgs e)
     {
+        if (profile.Panels.Count == 0) { Status.Text = "Add a panel first."; return; }
         var body = new StackPanel { Margin = new Thickness(15) };
         var choose = new ComboBox { ItemsSource = profile.Panels.Select(p => p.Name).ToList() };
+        var name = new TextBox();
+        body.Children.Add(new TextBlock { Text = "Panel name" }); body.Children.Add(name);
         var columns = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
         var rows = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
         foreach (var pair in new[] { ("Panel", choose), ("Columns", columns), ("Rows", rows) })
         { body.Children.Add(new TextBlock { Text = pair.Item1 }); body.Children.Add(pair.Item2); }
         choose.SelectionChanged += (_, _) => { int i = choose.SelectedIndex; if (i < 0) return;
-            PanelChoice.SelectedIndex = i; columns.SelectedItem = profile.Panels[i].Columns; rows.SelectedItem = profile.Panels[i].Rows; };
+            name.Text = profile.Panels[i].Name; PanelChoice.SelectedIndex = i; columns.SelectedItem = profile.Panels[i].Columns; rows.SelectedItem = profile.Panels[i].Rows; };
         choose.SelectedIndex = Math.Max(0, PanelChoice.SelectedIndex);
         var dialog = OptionsDialog("Configure panels", body);
         var apply = new Button { Content = "Apply grid", IsDefault = true };
-        apply.Click += (_, _) => { PanelChoice.SelectedIndex = choose.SelectedIndex;
+        apply.Click += (_, _) => { if (string.IsNullOrWhiteSpace(name.Text) || choose.SelectedIndex < 0) return;
+            var panel = profile.Panels[choose.SelectedIndex];
+            panel.Name = name.Text.Trim();
+            PanelChoice.ItemsSource = profile.Panels.Select(p => p.Name).ToList();
+            PanelChoice.SelectedIndex = choose.SelectedIndex;
             ColumnsChoice.SelectedItem = columns.SelectedItem; RowsChoice.SelectedItem = rows.SelectedItem;
-            ApplyGrid(this, new RoutedEventArgs()); };
+            ApplyGrid(this, new RoutedEventArgs());
+            panelLayouts[panel].Title.Text = $"{panel.Name}  /  {panel.Columns} columns x {panel.Rows} rows";
+            foreach (var cell in cells.Where(c => c.Panel == panel)) UpdateLabel(cell);
+            int selected = choose.SelectedIndex; choose.ItemsSource = profile.Panels.Select(p => p.Name).ToList(); choose.SelectedIndex = selected;
+        };
         body.Children.Add(apply);
         var done = new Button { Content = "Close", IsCancel = true }; body.Children.Add(done);
         dialog.ShowDialog();
@@ -1162,22 +1411,43 @@ public partial class MainWindow : Window
         Refresh();
         Status.Text = "Profile loaded. Click Restore assignments to attach matching running applications.";
     });
-    void RestoreAssignments(object s, RoutedEventArgs e) => Guard(() =>
+    async void RestoreAssignments(object s, RoutedEventArgs e)
     {
+        try { await RestoreAssignmentsAsync(); }
+        catch (Exception error) { if (!closing) Status.Text = error.Message; }
+    }
+
+    async Task RestoreAssignmentsAsync()
+    {
+        var restoringProfile = profile;
         Refresh();
         int attached = 0, missing = 0;
         var errors = new List<string>();
-        foreach (var c in cells)
+        foreach (var c in cells.ToList())
         {
+            if (closing || profile != restoringProfile) return;
+            if (!cells.Contains(c)) continue;
+            if (!IsOccupied(c) && c.Panel.Browsers.ContainsKey(c.Index))
+            {
+                AttachBrowser(c);
+                attached++;
+                continue;
+            }
+            if (!IsOccupied(c) && c.Panel.Timers.ContainsKey(c.Index))
+            {
+                AttachTimer(c);
+                attached++;
+                continue;
+            }
             if (IsOccupied(c) || !c.Panel.Assignments.TryGetValue(c.Index, out var a))
                 continue;
-            if (a.DefaultTool is { } disabledTool && !DefaultTools.Enabled(profile, disabledTool))
+            if (!a.ExplicitTool && a.DefaultTool is { } disabledTool && !DefaultTools.Enabled(profile, disabledTool))
                 continue;
             if (a.DefaultTool == DefaultToolKind.Omni)
             {
                 try
                 {
-                    AttachOmniTool(c);
+                    AttachOmniTool(c, explicitTool: a.ExplicitTool);
                     attached++;
                 }
                 catch (Exception error)
@@ -1188,9 +1458,20 @@ public partial class MainWindow : Window
                 continue;
             }
             var matches = windows.Where(w =>
-                (a.DefaultTool is { } tool ? DefaultTools.Matches(tool, w) :
+                (a.DefaultTool is { } tool ? DefaultTools.Matches(tool, w) && (!a.ExplicitTool || w.Title == a.Title) :
                     w.ProcessName.Equals(a.ProcessName, StringComparison.OrdinalIgnoreCase) && w.Title == a.Title) &&
-                !cells.Any(x => x.Surface.Lease?.Window.Handle == w.Handle)).ToList();
+                !HostedWindows().Any(app => app.Handle == w.Handle)).ToList();
+            if (matches.Count == 0 && a.ExplicitTool && a.DefaultTool == DefaultToolKind.GitBash)
+            {
+                try
+                {
+                    await LaunchGitBashAsync(c);
+                    if (profile != restoringProfile || closing) return;
+                    if (c.Surface.Lease != null) attached++; else missing++;
+                }
+                catch (Exception error) { errors.Add(error.Message); }
+                continue;
+            }
             if (matches.Count != 1)
             {
                 missing++;
@@ -1200,7 +1481,7 @@ public partial class MainWindow : Window
             try
             {
                 if (a.DefaultTool is { } tool)
-                    AttachDefaultTool(c, matches[0], tool);
+                    AttachDefaultTool(c, matches[0], tool, explicitTool: a.ExplicitTool);
                 else
                     Attach(c, matches[0]);
                 attached++;
@@ -1219,7 +1500,7 @@ public partial class MainWindow : Window
         foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
             view.Terminal.ResumeAutomaticLoading();
         QueueOptionalTools();
-    });
+    }
 
     internal void CaptureMenuPreview()
     {
@@ -1261,6 +1542,84 @@ public partial class MainWindow : Window
         {
             menu.IsOpen = false;
         }
+    }
+
+    internal void RunLayoutEditingSmokeTest()
+    {
+        if (profile.Panels.Count != 0 || cells.Count != 0 || EmptyWorkspace.Visibility != Visibility.Visible)
+            throw new Exception("Startup must have an empty workspace.");
+        profile.Validate();
+        AddPanel(this, new RoutedEventArgs());
+        var first = profile.Panels.Single();
+        if (cells.Count == 0) throw new Exception("Adding first panel failed: " + Status.Text);
+        var anchor = cells[0].Surface;
+        first.X = 0.2; first.Y = 0.15; first.Width = 0.6; first.Height = 0.7;
+        ArrangePanels(); UpdateLayout();
+        if (Math.Abs(Canvas.GetLeft(panelFrames[first]) - Workspace.ActualWidth * 0.2) > 1 ||
+            Math.Abs(Canvas.GetTop(panelFrames[first]) - Workspace.ActualHeight * 0.15) > 1)
+            throw new Exception("Panel positioning failed.");
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            Profiles.Save(path, profile);
+            var saved = Profiles.Load(path).Panels.Single();
+            if (saved.X != first.X || saved.Y != first.Y || saved.Width != first.Width || saved.Height != first.Height)
+                throw new Exception("Panel position did not round trip.");
+            AddPanel(this, new RoutedEventArgs());
+            if (cells.First().Surface != anchor) throw new Exception("Adding a panel recreated another panel.");
+            RemovePanel(this, new RoutedEventArgs());
+            if (cells.First().Surface != anchor) throw new Exception("Closing a panel recreated another panel.");
+            PanelChoice.SelectedIndex = 0;
+            RemovePanel(this, new RoutedEventArgs());
+            if (cells.Count != 0 || profile.Panels.Count != 0) throw new Exception("Cannot close final panel.");
+            Profiles.Save(path, profile);
+            if (Profiles.Load(path).Panels.Count != 0) throw new Exception("Empty profile did not round trip.");
+        }
+        finally { File.Delete(path); }
+        ScreenshotLayout(this, new RoutedEventArgs());
+        UpdateLayout();
+        var legacy = profile.Panels[0];
+        if (legacy.X != 0 || Math.Abs(legacy.Width - 2.0 / 3) > 0.001 || legacy.Height != 1)
+            throw new Exception("Legacy weighted columns were not imported.");
+        var preview = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        double opacity = Opacity; Opacity = 1; preview.Render(this); Opacity = opacity;
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(preview));
+        using var stream = File.Create(Path.Combine(Path.GetTempPath(), "perch-layout-panels-preview.png"));
+        png.Save(stream);
+    }
+
+    internal void RunTeamTimerSmokeTest()
+    {
+        var cell = cells.First(c => c.Panel.Name == "Players");
+        var settings = new TeamTimer { Name = "Desert Chickens", DurationSeconds = 600 };
+        settings.Reset();
+        settings.Start(DateTimeOffset.UtcNow);
+        var deadline = settings.DeadlineUtc;
+        cell.Panel.Timers[cell.Index] = settings;
+        try
+        {
+            AttachTimer(cell);
+            var view = cell.TimerView;
+            UpdateLayout();
+            view!.VerifyViewport();
+            TogglePlayer(cell);
+            ReturnPlayer(cell);
+            if (cell.TimerView != view || settings.DeadlineUtc != deadline)
+                throw new Exception("Timer expand/return replaced or reset its countdown.");
+            Release(cell, false);
+            RestoreAssignments(this, new RoutedEventArgs());
+            if (cell.TimerView == null || cell.Panel.Timers[cell.Index] != settings || settings.DeadlineUtc != deadline)
+                throw new Exception("Restore assignments lost a timer or reset its deadline.");
+            Build();
+            cell = cells.First(c => c.Panel.Name == "Players");
+            if (cell.TimerView == null || cell.Panel.Timers[cell.Index] != settings || settings.DeadlineUtc != deadline)
+                throw new Exception("Rebuilding the layout lost its timer state.");
+            Release(cell, true);
+            if (cell.Panel.Timers.ContainsKey(cell.Index) || IsOccupied(cell))
+                throw new Exception("Releasing a timer did not clear its tile and settings.");
+        }
+        finally { Release(cell, true); }
     }
 
     internal void RunPictureInPictureSmokeTest(WindowInfo fixture)
@@ -1347,10 +1706,19 @@ public partial class MainWindow : Window
             panel.UpdateLayout();
             Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
             ResizeDockedWindows();
+            var settleDeadline = DateTime.UtcNow.AddMilliseconds(250);
+            while (DateTime.UtcNow < settleDeadline)
+            {
+                Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+                Thread.Sleep(10);
+            }
+            ResizeDockedWindows();
             Native.GetWindowRect(fixture.Handle, out var moved);
             var target = cell.Surface.ScreenBounds();
-            if (moved.Left != target.Left || moved.Top != target.Top || moved.Right != target.Right || moved.Bottom != target.Bottom)
-                throw new Exception("Expanded PiP did not follow panel movement and resizing.");
+            if (moved.Left < target.Left || moved.Top < target.Top || moved.Right > target.Right || moved.Bottom > target.Bottom ||
+                Math.Abs((moved.Left + moved.Right) - (target.Left + target.Right)) > 2 ||
+                Math.Abs((moved.Top + moved.Bottom) - (target.Top + target.Bottom)) > 2)
+                throw new Exception("Expanded PiP did not fit and center in its resized panel.");
             var movedPlacement = Message(0x8004);
             for (int tick = 0; tick < 20; tick++) ResizeDockedWindows();
             if (Message(0x8004) != movedPlacement)
@@ -1551,11 +1919,95 @@ public partial class MainWindow : Window
         }
     }
 
-    internal void RunNativeDockSmokeTest(WindowInfo fixture)
+    internal bool RunBorderlandsFocusSmokeTest(WindowInfo fixture)
+    {
+        var cell = cells[0];
+        Native.GetWindowRect(fixture.Handle, out var originalBounds);
+        var originalStyle = Native.GetStyle(fixture.Handle, -16);
+        var originalOwner = Native.GetStyle(fixture.Handle, -8);
+        var host = new WindowInteropHelper(this).Handle;
+        WindowLease? lease = null;
+        double opacity = Opacity;
+        try
+        {
+            Opacity = 1;
+            Activate();
+            Native.SetForegroundWindow(host);
+            bool foregroundAvailable = Native.GetForegroundWindow() == host;
+            Attach(cell, fixture with { ProcessName = "Borderlands2" });
+            UpdateLayout();
+            Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+            lease = cell.Surface.Lease ?? throw new Exception("Game assignment failed.");
+            void CheckNativeGame()
+            {
+                if (!lease.IsNativeDock || Native.GetAncestor(fixture.Handle, 2) != fixture.Handle ||
+                    Native.GetStyle(fixture.Handle, -8) != originalOwner)
+                    throw new Exception("Hosting changed the game's native parent or owner.");
+                Native.GetWindowRect(fixture.Handle, out var actual);
+                var target = cell.Surface.ScreenBounds();
+                if (actual.Left != target.Left || actual.Top != target.Top)
+                    throw new Exception("Independent game escaped its panel.");
+            }
+            void CheckInput()
+            {
+                Native.SendMessageTimeout(fixture.Handle, 0, 0, 0, 2, 1000, out _);
+                var input = Native.InputState(fixture.Handle);
+                if ((foregroundAvailable && Native.GetForegroundWindow() != fixture.Handle) || input.Active != fixture.Handle ||
+                    (input.Focus != fixture.Handle && !Native.IsChild(fixture.Handle, input.Focus)))
+                    throw new Exception($"Native game did not receive foreground activation and keyboard focus: game={fixture.Handle:X}; foreground={Native.GetForegroundWindow():X}; active={input.Active:X}; focus={input.Focus:X}; host={host:X}; visible={cell.Surface.IsVisible}.");
+            }
+            CheckNativeGame();
+            if (!foregroundAvailable) ((IKeyboardInputSink)cell.Surface).TabInto(new TraversalRequest(FocusNavigationDirection.Next));
+            CheckInput();
+            // Switching back to Perch must not trigger a focus-stealing timer.
+            Native.SetForegroundWindow(host);
+            nint beforeIdle = Native.GetForegroundWindow();
+            for (int tick = 0; tick < 10; tick++) ResizeDockedWindows();
+            if (Native.GetForegroundWindow() != beforeIdle)
+                throw new Exception("Idle game reconciliation stole focus from Perch.");
+            // Re-entering a native tile must activate the game, not just share
+            // the host's input queue and SetFocus on a foreign control.
+            if (!((IKeyboardInputSink)cell.Surface).TabInto(new TraversalRequest(FocusNavigationDirection.Next)))
+                throw new Exception("Native game rejected keyboard entry.");
+            CheckInput();
+            for (int tick = 0; tick < 10; tick++) ResizeDockedWindows();
+            CheckInput();
+            TogglePlayer(cell);
+            UpdateLayout();
+            CheckNativeGame(); CheckInput();
+            ReturnPlayer(cell);
+            UpdateLayout();
+            Native.SetForegroundWindow(host);
+            cell.Surface.QueueGameActivation();
+            Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+            if (!foregroundAvailable) ((IKeyboardInputSink)cell.Surface).TabInto(new TraversalRequest(FocusNavigationDirection.Next));
+            CheckNativeGame(); CheckInput();
+            WindowState = WindowState.Minimized;
+            ResizeDockedWindows();
+            if (Native.IsWindowVisible(fixture.Handle)) throw new Exception("Independent game stayed visible when Perch minimized.");
+            WindowState = WindowState.Normal;
+            UpdateLayout(); ResizeDockedWindows();
+            if (!Native.IsWindowVisible(fixture.Handle)) throw new Exception("Independent game did not restore with Perch.");
+            Release(cell, true);
+            Native.SetForegroundWindow(host);
+            nint beforeReleasedActivation = Native.GetForegroundWindow();
+            lease.ActivateForInput();
+            if (Native.GetForegroundWindow() != beforeReleasedActivation)
+                throw new Exception("Released game retained an activation request.");
+            Native.GetWindowRect(fixture.Handle, out var restored);
+            if (Native.GetStyle(fixture.Handle, -8) != originalOwner || Native.GetStyle(fixture.Handle, -16) != originalStyle ||
+                !restored.Equals(originalBounds))
+                throw new Exception("Game release failed to restore its original desktop state.");
+            return foregroundAvailable;
+        }
+        finally { Release(cell, true); Opacity = opacity; }
+    }
+
+    internal void RunNativeDockSmokeTest(WindowInfo fixture, string processName = "HD-Player")
     {
         var dockFixture = fixture with
         {
-            ProcessName = "HD-Player"
+            ProcessName = processName
         };
         Native.GetWindowRect(fixture.Handle, out var originalBounds);
         var originalStyle = Native.GetStyle(fixture.Handle, -16);
@@ -1586,7 +2038,7 @@ public partial class MainWindow : Window
                     actual.Left + visible.Right != (int)Math.Round(bottomRight.X) ||
                     actual.Top + visible.Bottom != (int)Math.Round(bottomRight.Y))
                     throw new Exception("Native player's visible rectangle does not match the WPF tile.");
-                if (lease.IsExpanded ? visible.Top != 0 : visible.Top <= 0)
+                if (processName == "HD-Player" && !lease.IsExpanded ? visible.Top <= 0 : visible.Top != 0)
                     throw new Exception("BlueStacks controls must be visible in popouts and hidden in the grid.");
             }
             finally
@@ -1741,6 +2193,7 @@ public partial class MainWindow : Window
                 return (Style: Native.GetStyle(app.Handle, -16), Extended: Native.GetStyle(app.Handle, -20),
                     Owner: Native.GetStyle(app.Handle, -8), Visible: Native.IsWindowVisible(app.Handle), Bounds: bounds);
             }).ToArray();
+            host.ScreenshotLayout(this, new RoutedEventArgs());
             host.Show();
             host.UpdateLayout();
             host.Attach(host.cells[0], apps[0]);
