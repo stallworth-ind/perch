@@ -46,6 +46,7 @@
                         <MenuItem Header="_Chat" Click="AddChatTool" />
                         <MenuItem Header="_Omni dashboard" Click="AddOmniTool" />
                         <MenuItem Header="_Git Bash" Click="AddGitBashTool" />
+                        <MenuItem Header="Open _Authenticator" Click="AddAuthenticatorTool" />
                         <MenuItem Header="Tools panel _defaults">
                             <MenuItem x:Name="DefaultOmni" Header="02 &#xB7; _Omni dashboard" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />
                             <MenuItem x:Name="DefaultGitBash" Header="03 &#xB7; _Git Bash" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />

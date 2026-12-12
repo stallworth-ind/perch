@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         DockPanel Header)
     {
         public object? ToolLaunch { get; set; }
+        public string StartingToolName { get; set; } = "Git Bash";
         public TeamTimerView? TimerView { get; set; }
         public MusicTileView? MusicView { get; set; }
         public ChatTileView? ChatView { get; set; }
@@ -55,7 +56,7 @@ public partial class MainWindow : Window
     }
 
     static bool IsOccupied(Cell cell) => cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null;
-    string CellTitle(Cell cell) => cell.ToolLaunch != null ? "Starting Git Bash..." : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
+    string CellTitle(Cell cell) => cell.ToolLaunch != null ? $"Starting {cell.StartingToolName}..." : cell.Surface.Lease?.Window.IsAuthenticator == true ? "Open Authenticator" : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
         cell.ChatView != null ? "Chat" :
         cell.MusicView != null ? "Music" :
         cell.BrowserView != null ? cell.BrowserView.PageTitle :
@@ -567,6 +568,10 @@ public partial class MainWindow : Window
         options.Items.Add(chatAction);
         var omniAction = new MenuItem { Header = "Launch _Omni dashboard" };
         var gitAction = new MenuItem { Header = "Launch _Git Bash" };
+        var authAction = new MenuItem { Header = "Open _Authenticator" };
+        var codesAction = new MenuItem { Header = "Authenticator: _codes only", IsCheckable = true };
+        var cropAction = new MenuItem { Header = "Adjust authenticator _view…" };
+        options.Items.Add(authAction); options.Items.Add(codesAction); options.Items.Add(cropAction);
         options.Items.Add(omniAction); options.Items.Add(gitAction);
         options.Items.Add(new Separator { Style = (Style)FindResource("TileMenuSeparator") });
         options.Items.Add(release);
@@ -619,6 +624,17 @@ public partial class MainWindow : Window
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
         surface.PanelOcclusions = () => PanelOcclusions(cell);
         chatAction.Click += (_, _) => Guard(() => AddChat(cell));
+        authAction.Click += async (_, _) =>
+        {
+            try { await LaunchAuthenticatorAsync(cell); }
+            catch (Exception error) { if (!closing) Status.Text = error.Message; }
+        };
+        codesAction.Click += (_, _) => Guard(() =>
+        {
+            if (!cell.Panel.Assignments.TryGetValue(cell.Index, out var assignment)) return;
+            assignment.AuthenticatorCodesOnly = codesAction.IsChecked; ApplyAuthenticatorView(cell);
+        });
+        cropAction.Click += (_, _) => Guard(() => ConfigureAuthenticatorView(cell));
         musicAction.Click += (_, _) => Guard(() => AddMusic(cell));
         browserAction.Click += (_, _) => Guard(() =>
         {
@@ -651,6 +667,10 @@ public partial class MainWindow : Window
             chatAction.IsEnabled = !IsOccupied(cell);
             omniAction.IsEnabled = !IsOccupied(cell);
             gitAction.IsEnabled = !IsOccupied(cell);
+            authAction.IsEnabled = !IsOccupied(cell);
+            bool authenticator = cell.Surface.Lease?.Window.IsAuthenticator == true;
+            codesAction.Visibility = cropAction.Visibility = authenticator ? Visibility.Visible : Visibility.Collapsed;
+            codesAction.IsChecked = cell.Panel.Assignments.TryGetValue(cell.Index, out var authAssignment) && authAssignment.AuthenticatorCodesOnly;
             timerAction.IsEnabled = !IsOccupied(cell) || cell.TimerView != null;
             timerAction.Header = cell.TimerView != null ? "Edit _timer..." : "Add _timer...";
             assign.IsEnabled = WindowList.SelectedItem is WindowInfo;
@@ -1114,6 +1134,12 @@ public partial class MainWindow : Window
                 ProcessName = window.ProcessName,
                 Title = window.Title
             };
+            if (window.IsAuthenticator)
+            {
+                cell.Panel.Assignments[cell.Index].DefaultTool = DefaultToolKind.Authenticator;
+                cell.Panel.Assignments[cell.Index].ExplicitTool = true;
+                ApplyAuthenticatorView(cell);
+            }
             cell.Hint.Visibility = Visibility.Collapsed;
             cell.ExpandAction.IsEnabled = true;
             UpdateLabel(cell);
@@ -1587,7 +1613,7 @@ public partial class MainWindow : Window
                 continue;
             }
             var matches = windows.Where(w =>
-                (a.DefaultTool is { } tool ? DefaultTools.Matches(tool, w) && (!a.ExplicitTool || w.Title == a.Title) :
+                (a.DefaultTool is { } tool ? DefaultTools.Matches(tool, w) && (tool == DefaultToolKind.Authenticator || !a.ExplicitTool || w.Title == a.Title) :
                     w.ProcessName.Equals(a.ProcessName, StringComparison.OrdinalIgnoreCase) && w.Title == a.Title) &&
                 !HostedWindows().Any(app => app.Handle == w.Handle)).ToList();
             if (matches.Count == 0 && a.ExplicitTool && a.DefaultTool == DefaultToolKind.GitBash)
@@ -1597,6 +1623,21 @@ public partial class MainWindow : Window
                     await LaunchGitBashAsync(c);
                     if (profile != restoringProfile || closing) return;
                     if (c.Surface.Lease != null) attached++; else missing++;
+                }
+                catch (Exception error) { errors.Add(error.Message); }
+                continue;
+            }
+            if (matches.Count == 0 && a.ExplicitTool && a.DefaultTool == DefaultToolKind.Authenticator)
+            {
+                try
+                {
+                    await LaunchAuthenticatorAsync(c);
+                    if (profile != restoringProfile || closing) return;
+                    if (c.Surface.Lease != null)
+                    {
+                        c.Panel.Assignments[c.Index] = a; ApplyAuthenticatorView(c); attached++;
+                    }
+                    else missing++;
                 }
                 catch (Exception error) { errors.Add(error.Message); }
                 continue;
@@ -1613,6 +1654,10 @@ public partial class MainWindow : Window
                     AttachDefaultTool(c, matches[0], tool, explicitTool: a.ExplicitTool);
                 else
                     Attach(c, matches[0]);
+                if (a.DefaultTool == DefaultToolKind.Authenticator)
+                {
+                    c.Panel.Assignments[c.Index] = a; ApplyAuthenticatorView(c);
+                }
                 attached++;
             }
             catch (Exception ex)

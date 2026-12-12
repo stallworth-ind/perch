@@ -4,6 +4,9 @@ using System.Text.Json;
 namespace WorkspaceHost;
 public sealed class Assignment
 {
+    public bool AuthenticatorCodesOnly { get; set; } = true;
+    public int AuthenticatorCropTop { get; set; } = 96;
+    public int AuthenticatorCropLeft { get; set; }
     public bool ExplicitTool { get; set; }
     public string ProcessName { get; set; } = "";
     public string Title { get; set; } = "";
@@ -58,8 +61,10 @@ public sealed class Profile
             throw new InvalidDataException("A profile needs a name and 0-6 panels.");
         foreach (var p in Panels)
         {
-            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
+            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash or DefaultToolKind.Authenticator)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
                 throw new InvalidDataException("Invalid panel dimensions or window assignment.");
+            if (p.Assignments.Values.Any(a => a.AuthenticatorCropTop is < 0 or > 400 || a.AuthenticatorCropLeft is < 0 or > 600))
+                throw new InvalidDataException("Invalid authenticator crop.");
             if (string.IsNullOrWhiteSpace(p.Name) || (p.X is { } x && (!double.IsFinite(x) || x < 0 || x > 1)) ||
                 !double.IsFinite(p.Y) || p.Y < 0 || p.Y > 1 || !double.IsFinite(p.Width) || p.Width <= 0 || p.Width > 1 ||
                 !double.IsFinite(p.Height) || p.Height <= 0 || p.Height > 1)

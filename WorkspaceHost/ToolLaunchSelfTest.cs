@@ -8,6 +8,7 @@ public partial class MainWindow
 {
     internal void RunToolLaunchSmokeTest(WindowInfo fixture)
     {
+        _ = AuthenticatorTool.IsInstalled(); // Read-only Store registration discovery; never launch the real authenticator.
         void Complete(Task task)
         {
             var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -78,6 +79,46 @@ public partial class MainWindow
             try { Complete(LaunchGitBashAsync(git, () => new() { existing }, () => { }, TimeSpan.Zero)); }
             catch (InvalidOperationException) { timedOut = true; }
             if (!timedOut || IsOccupied(git)) throw new Exception("Launch timeout attached an old shell or left a reservation.");
+            var auth = fixture with { ProcessName = "open_authenticator", Title = "Open Authenticator fixture" };
+            if (!DefaultTools.Matches(DefaultToolKind.Authenticator, auth) || DefaultTools.Matches(DefaultToolKind.Authenticator, shell))
+                throw new Exception("Authenticator discovery matched the wrong app.");
+            Complete(LaunchAuthenticatorAsync(git, () => new() { auth }, () => throw new Exception("Should adopt the existing authenticator.")));
+            var authLease = git.Surface.Lease ?? throw new Exception("Authenticator did not attach.");
+            var assignment = git.Panel.Assignments[git.Index];
+            assignment.AuthenticatorCropTop = 80; assignment.AuthenticatorCropLeft = 32;
+            ApplyAuthenticatorView(git);
+            Native.GetWindowRect(fixture.Handle, out var cropped);
+            var viewport = git.Surface.ScreenBounds();
+            if (!authLease.IsNativeDock || cropped.Top >= viewport.Top || cropped.Left >= viewport.Left || CellTitle(git) != "Open Authenticator")
+                throw new Exception("Authenticator crop or label failed.");
+            Profiles.Save(savedPath, profile);
+            var savedAuth = Profiles.Load(savedPath).Panels[0].Assignments[git.Index];
+            if (savedAuth.DefaultTool != DefaultToolKind.Authenticator || !savedAuth.ExplicitTool || savedAuth.AuthenticatorCropTop != 80 || savedAuth.AuthenticatorCropLeft != 32)
+                throw new Exception("Authenticator view settings did not round trip.");
+            TogglePlayer(git); UpdateLayout(); git.Surface.ResizeAttachedWindow();
+            Native.GetWindowRect(fixture.Handle, out var expandedAuth);
+            var expandedViewport = git.Surface.ScreenBounds();
+            if (expandedAuth.Top != expandedViewport.Top || expandedAuth.Left != expandedViewport.Left)
+                throw new Exception("Expanded authenticator retained its crop.");
+            ReturnPlayer(git); UpdateLayout(); git.Surface.ResizeAttachedWindow();
+            if (git.Surface.Lease != authLease) throw new Exception("Authenticator Expand/Return replaced its lease.");
+            assignment.AuthenticatorCodesOnly = false; ApplyAuthenticatorView(git);
+            Native.GetWindowRect(fixture.Handle, out var fullAuth); viewport = git.Surface.ScreenBounds();
+            if (fullAuth.Top != viewport.Top || fullAuth.Left != viewport.Left) throw new Exception("Full authenticator view remained cropped.");
+            Release(git, true);
+            Native.GetWindowRect(fixture.Handle, out releasedBounds);
+            if (!releasedBounds.Equals(originalBounds) || Native.GetStyle(fixture.Handle, -8) != originalOwner)
+                throw new Exception("Authenticator release did not restore its desktop window.");
+            bool authLaunched = false;
+            Complete(LaunchAuthenticatorAsync(git, () => authLaunched ? new() { auth } : new(), () => authLaunched = true));
+            if (git.Surface.Lease?.Window.Handle != fixture.Handle) throw new Exception("New authenticator launch did not dock.");
+            Release(git, true);
+            bool authMissing = false;
+            try { Complete(LaunchAuthenticatorAsync(git, () => new(), () => throw new FileNotFoundException("Open Authenticator not installed."))); }
+            catch (FileNotFoundException) { authMissing = true; }
+            if (!authMissing || IsOccupied(git)) throw new Exception("Missing authenticator left tile reserved.");
+            Complete(LaunchAuthenticatorAsync(git, () => new(), () => Release(git, true)));
+            if (IsOccupied(git)) throw new Exception("Cancelled authenticator launch reclaimed the tile.");
             Complete(LaunchGitBashAsync(git, () => new(), () => NewLayout(this, new RoutedEventArgs())));
             if (cells.Count != 0) throw new Exception("A launch attached after the layout closed.");
         }

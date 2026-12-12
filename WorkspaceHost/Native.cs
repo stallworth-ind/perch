@@ -14,6 +14,8 @@ public record WindowInfo(nint Handle, string Title, string ProcessName, string? 
         (Title.Contains("Picture-in-Picture", StringComparison.OrdinalIgnoreCase) ||
          Title.Contains("Picture in Picture", StringComparison.OrdinalIgnoreCase));
 
+    public bool IsAuthenticator => ProcessName.Equals("open_authenticator", StringComparison.OrdinalIgnoreCase);
+
     public override string ToString() => $"{Title}\n{ProcessName}";
 }
 
@@ -323,6 +325,9 @@ internal sealed class WindowLease
     Native.Rect? lastRequestedBounds;
     Native.Rect? lastActualBounds;
     int lastHeaderInset = -1;
+    int lastLeftInset = -1;
+    public int DockCropTop { get; set; }
+    public int DockCropLeft { get; set; }
     double pictureInPictureAspect;
     Native.Rect? pictureInPictureClip;
     public Func<Native.Rect[]>? PanelOcclusions { get; set; }
@@ -354,7 +359,7 @@ internal sealed class WindowLease
         // foreign child parent makes those coordinates relative to the tile,
         // so retain its top-level window just as we do for GPU-backed players.
         IsNativeDock = window.ProcessName.Equals("HD-Player", StringComparison.OrdinalIgnoreCase) ||
-            window.IsBorderlands2 || window.IsPictureInPicture;
+            window.IsBorderlands2 || window.IsPictureInPicture || window.IsAuthenticator;
         if (!Native.IsWindow(window.Handle))
             throw new InvalidOperationException("This window has closed. Refresh the window list.");
         visible = Native.IsWindowVisible(window.Handle);
@@ -489,10 +494,13 @@ internal sealed class WindowLease
                 return;
             }
             int headerInset = Window.ProcessName.Equals("HD-Player", StringComparison.OrdinalIgnoreCase) && !IsExpanded ? (int)Math.Round(32 * Math.Max(96u, Native.GetDpiForWindow(Native.GetAncestor(container, 2))) / 96d) : 0;
+            double scale = Math.Max(96u, Native.GetDpiForWindow(Native.GetAncestor(container, 2))) / 96d;
+            if (Window.IsAuthenticator && !IsExpanded) headerInset = (int)Math.Round(DockCropTop * scale);
+            int leftInset = Window.IsAuthenticator && !IsExpanded ? (int)Math.Round(DockCropLeft * scale) : 0;
             Native.GetWindowRect(Window.Handle, out var current);
             if (lastRequestedBounds is { } requested && lastActualBounds is { } actual &&
-                SameBounds(screen, requested) && SameBounds(current, actual) && lastHeaderInset == headerInset &&
-                (!IsNativeDock || (current.Left == screen.Left && current.Top == screen.Top - headerInset)))
+                SameBounds(screen, requested) && SameBounds(current, actual) && lastHeaderInset == headerInset && lastLeftInset == leftInset &&
+                (!IsNativeDock || (current.Left == screen.Left - leftInset && current.Top == screen.Top - headerInset)))
                 return;
 
             if (IsNativeDock)
@@ -501,7 +509,7 @@ internal sealed class WindowLease
                 // native window cannot cover adjacent tiles or the Return button.
                 // Exclude BlueStacks' draggable title bar. The host provides the
                 // tile header, and the player cannot be dragged out by its chrome.
-                var clip = Native.CreateRectRgn(0, headerInset, Math.Max(1, screen.Right - screen.Left),
+                var clip = Native.CreateRectRgn(leftInset, headerInset, Math.Max(1, screen.Right - screen.Left) + leftInset,
                     Math.Max(1, screen.Bottom - screen.Top) + headerInset);
                 if (clip == 0)
                     throw new InvalidOperationException("Could not create the player's clipping region.");
@@ -519,14 +527,14 @@ internal sealed class WindowLease
             // move AFTER clipping, and suppress WM_WINDOWPOSCHANGING so a foreign
             // window cannot rewrite these exact docking coordinates.
             uint flags = IsNativeDock ? (lastRequestedBounds == null ? 0x0410u : 0x0414u) : (lastRequestedBounds == null ? 0x0034u : 0x0014u);
-            Native.Check(Native.SetWindowPos(Window.Handle, 0, screen.Left, screen.Top - headerInset,
-                Math.Max(1, screen.Right - screen.Left), Math.Max(1, screen.Bottom - screen.Top) + headerInset, flags));
+            Native.Check(Native.SetWindowPos(Window.Handle, 0, screen.Left - leftInset, screen.Top - headerInset,
+                Math.Max(1, screen.Right - screen.Left) + leftInset, Math.Max(1, screen.Bottom - screen.Top) + headerInset, flags));
 
             if (IsNativeDock)
             {
                 Native.GetWindowRect(Window.Handle, out var applied);
                 PlacementDiagnostics = $"Tile: {screen}; inset: {headerInset}; actual window: {applied}; flags: 0x{flags:X}.";
-                if (applied.Left != screen.Left || applied.Top != screen.Top - headerInset)
+                if (applied.Left != screen.Left - leftInset || applied.Top != screen.Top - headerInset)
                 {
                     lastRequestedBounds = null;
                     lastActualBounds = null;
@@ -545,6 +553,7 @@ internal sealed class WindowLease
             lastRequestedBounds = screen;
             lastActualBounds = settled;
             lastHeaderInset = headerInset;
+            lastLeftInset = leftInset;
         }
         else
         {

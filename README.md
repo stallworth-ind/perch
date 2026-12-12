@@ -69,6 +69,14 @@ Omni and Git Bash support the same **Expand/Return** flow as other tiles. Git Ba
 
 Save the profile to retain tool placements. After opening it, use **File > Profiles > Restore assignments**. Explicit Omni/Git Bash placements restore independently of the old Tools-panel default checkboxes. A missing saved shell can be launched again; an unambiguous matching running shell can be reattached. **View > Tools > Tools panel defaults** retains the older automatic Tools 02/03 behavior; it does not relocate explicitly launched Git Bash into Omni's Terminal tab.
 
+## Open Authenticator (external app)
+
+Choose **View > Tools > Open Authenticator**, or **tile menu > Open Authenticator**. Perch docks an available running window of **Open Authenticator by Skyost**, or launches its registered Microsoft Store app and waits for a window. If it is not installed, Perch displays an installation message. Get the app from [Open Authenticator's official website](https://openauthenticator.app/) or search Microsoft Store for **Open Authenticator** by **Skyost**. A portable copy can be started manually and assigned from Available Applications. Perch does not bundle the authenticator.
+
+The tile is labeled **Open Authenticator**. **Tile menu > Authenticator: codes only** crops the app's top controls while docked. Use **Adjust authenticator view…** to set top and left cropping, including a sidebar, for your app version and display size. Cropping is a view adjustment; it does not remove the app's interface or extract its codes. Turn codes-only mode off to see the full app in the tile.
+
+**Expand** always shows the full app, including its settings and account controls; use it to unlock the authenticator or manage accounts if controls are cropped out. **Return** restores the compact view. **Release** returns the app to the desktop with its original window geometry. Save your profile to retain the tool placement and crop settings; **Restore assignments** reattaches an available window or launches the installed Store app. Open Authenticator continues to own account storage and code generation; Perch profiles contain only window assignment and view settings, not authenticator secrets.
+
 ## Chat tile
 
 Choose **View > Tools > Chat**, or **tile menu > Add chat** on an empty tile. The tile contains a conversation selector, provider selector, and text field. Enter sends; Shift+Enter adds a line. Replies stream into selectable, copyable text; **Stop** cancels the reply. Expand/Return preserves the view.
