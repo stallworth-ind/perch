@@ -68,6 +68,18 @@ public partial class MainWindow
             Native.GetWindowRect(fixture.Handle, out var accepted);
             if (accepted.Right - accepted.Left != 180 || accepted.Bottom - accepted.Top != 320 || Placements() != settledCount)
                 throw new Exception("Perch kept fighting the browser's asynchronous PiP size.");
+            var lease = cell.Surface.Lease;
+            RefreshPanelScreens();
+            Native.GetWindowRect(fixture.Handle, out var refreshed);
+            if (!ReferenceEquals(lease, cell.Surface.Lease) || expandedCells.ContainsKey(cell) ||
+                refreshed.Right - refreshed.Left == 180 && refreshed.Bottom - refreshed.Top == 320)
+                throw new Exception("Manual refresh did not refit the PiP while preserving its lease and grid state.");
+            Settle();
+            settledCount = Placements();
+            for (int tick = 0; tick < 30; tick++) ResizeDockedWindows();
+            if (Placements() != settledCount)
+                throw new Exception("Manual PiP refresh did not return to idle placement.");
+            Native.GetWindowRect(fixture.Handle, out accepted);
             var region = Native.CreateRectRgn(0, 0, 0, 0);
             try
             {

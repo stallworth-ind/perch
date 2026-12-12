@@ -18,10 +18,53 @@ public partial class App : Application
             try { (MainWindow as WorkspaceHost.MainWindow)?.RestoreAppsBeforeExit(); }
             catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
         };
+        if (e.Args.Contains("--chat-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            RunChatSelfTest();
+            return;
+        }
         if (e.Args.Contains("--browser-self-test"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             RunBrowserSelfTest();
+            return;
+        }
+        if (e.Args.Contains("--music-layout-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try
+            {
+                foreach (var size in new[] { (298, 280), (520, 440) })
+                {
+                    using var view = new MusicTileView(new MusicTile());
+                    var window = new Window { Content = view, Width = size.Item1, Height = size.Item2,
+                        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(20, 30, 44)),
+                        WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+                        Left = -10000, WindowStartupLocation = WindowStartupLocation.Manual };
+                    window.Show(); window.UpdateLayout();
+                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(size.Item1, size.Item2, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    bitmap.Render(window);
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                    using (var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"perch-music-{size.Item1}.png"))) encoder.Save(file);
+                    window.Close();
+                }
+                var profile = Profile.Classic();
+                profile.Panels[0].Music[0] = new MusicTile { Folder = @"C:\Music", Volume = 0.7 };
+                profile.Validate();
+                var json = System.Text.Json.JsonSerializer.Serialize(profile);
+                var restored = System.Text.Json.JsonSerializer.Deserialize<Profile>(json)!;
+                restored.Validate();
+                if (restored.Panels[0].Music[0].Volume != 0.7 || restored.Panels[0].Music[0].Folder != @"C:\Music")
+                    throw new Exception("Music profile did not round-trip.");
+                Shutdown(0);
+            }
+            catch (Exception error)
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-music-test.txt"), error.ToString());
+                Shutdown(1);
+            }
             return;
         }
         if (e.Args.Contains("--timer-layout-test"))
@@ -248,7 +291,16 @@ public partial class App : Application
             health.Close();
         }
         Shutdown(result);
-    }    async void RunBrowserSelfTest()
+    }
+    async void RunChatSelfTest()
+    {
+        int result = 0;
+        string log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-chat-self-test.txt");
+        try { await ChatSelfTest.RunAsync(); System.IO.File.WriteAllText(log, "PASS: provider requests and SSE, interrupted streams, cancellation, HTTP errors, credential isolation, profile validation, compact layouts, tile expand/return/restore/rebuild/release. No external API calls."); }
+        catch (Exception error) { result = 1; System.IO.File.WriteAllText(log, error.ToString()); }
+        Shutdown(result);
+    }
+    async void RunBrowserSelfTest()
     {
         var window = new MainWindow(false) { ShowInTaskbar = false };
         int result = 0;

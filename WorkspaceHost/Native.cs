@@ -406,6 +406,18 @@ internal sealed class WindowLease
         }
     }
 
+    public void RefreshPlacement(nint container)
+    {
+        // Explicit recovery after a foreign app changes its video/layout during
+        // an ad. Keep the lease and expansion state, but force a fresh fit/crop.
+        // Retain lastActualBounds so PiP can detect a newly negotiated aspect.
+        lastRequestedBounds = null;
+        lastHeaderInset = -1;
+        pictureInPictureClip = null;
+        childContainer = 0;
+        Resize(container);
+    }
+
     public void Resize(nint container, bool resizePictureInPicture = true)
     {
         // Native placement sends synchronous notifications that can reenter WPF

@@ -45,6 +45,8 @@ public partial class MainWindow : Window
     {
         public object? ToolLaunch { get; set; }
         public TeamTimerView? TimerView { get; set; }
+        public MusicTileView? MusicView { get; set; }
+        public ChatTileView? ChatView { get; set; }
         public BrowserTileView? BrowserView { get; set; }
         public OmniDashboardView? OmniView
         {
@@ -52,8 +54,10 @@ public partial class MainWindow : Window
         }
     }
 
-    static bool IsOccupied(Cell cell) => cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null;
+    static bool IsOccupied(Cell cell) => cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null;
     string CellTitle(Cell cell) => cell.ToolLaunch != null ? "Starting Git Bash..." : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
+        cell.ChatView != null ? "Chat" :
+        cell.MusicView != null ? "Music" :
         cell.BrowserView != null ? cell.BrowserView.PageTitle :
         cell.TimerView != null ? cell.Panel.Timers[cell.Index].Name : cell.Surface.Lease?.Window.Title ?? "Empty";
 
@@ -223,6 +227,11 @@ public partial class MainWindow : Window
         DescribeWindow(new WindowInteropHelper(this).Handle, "Host native window");
         foreach (var cell in cells.Where(IsOccupied))
         {
+            if (cell.ChatView != null || cell.MusicView != null)
+            {
+                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in {(cell.ChatView != null ? "chat" : "music player")}");
+                continue;
+            }
             if (cell.BrowserView != null)
             {
                 report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in browser; zoom={cell.Panel.Browsers[cell.Index].Zoom:P0}");
@@ -305,6 +314,18 @@ public partial class MainWindow : Window
             view.Dispose();
             ((Grid)view.Parent).Children.Remove(view);
         }
+        if (cell.ChatView != null)
+        {
+            cell.ChatView.Dispose();
+            ((Grid)cell.ChatView.Parent).Children.Remove(cell.ChatView);
+            cell.ChatView = null;
+        }
+        if (cell.MusicView != null)
+        {
+            cell.MusicView.Dispose();
+            ((Grid)cell.MusicView.Parent).Children.Remove(cell.MusicView);
+            cell.MusicView = null;
+        }
         if (cell.TimerView != null)
         {
             cell.TimerView.Dispose();
@@ -320,6 +341,8 @@ public partial class MainWindow : Window
             cell.Panel.Assignments.Remove(cell.Index);
             cell.Panel.Timers.Remove(cell.Index);
             cell.Panel.Browsers.Remove(cell.Index);
+            cell.Panel.Music.Remove(cell.Index);
+            cell.Panel.Chats.Remove(cell.Index);
         }
         UpdateLabel(cell);
     }
@@ -348,6 +371,7 @@ public partial class MainWindow : Window
     void UpdateLabel(Cell cell)
     {
         cell.Label.Text = $"{cell.Index + 1:00}  " + (IsOccupied(cell) ? CellTitle(cell) :
+            cell.Panel.Chats.ContainsKey(cell.Index) ? "Chat - saved" :
             cell.Panel.Browsers.ContainsKey(cell.Index) ? "Web browser - saved" :
             cell.Panel.Timers.TryGetValue(cell.Index, out var timer) ? timer.Name + " · timer" :
             cell.Panel.Assignments.TryGetValue(cell.Index, out var a) ? a.Title + " · waiting" : "Empty");
@@ -520,6 +544,10 @@ public partial class MainWindow : Window
         options.Items.Add(timerAction);
         var browserAction = new MenuItem { Header = "Add _web browser", ToolTip = "Browse directly in this tile, with page scrolling and zoom." };
         options.Items.Add(browserAction);
+        var musicAction = new MenuItem { Header = "Add _music player" };
+        options.Items.Add(musicAction);
+        var chatAction = new MenuItem { Header = "Add _chat" };
+        options.Items.Add(chatAction);
         var omniAction = new MenuItem { Header = "Launch _Omni dashboard" };
         var gitAction = new MenuItem { Header = "Launch _Git Bash" };
         options.Items.Add(omniAction); options.Items.Add(gitAction);
@@ -572,6 +600,8 @@ public partial class MainWindow : Window
         };
         content.Children.Add(surface);
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
+        chatAction.Click += (_, _) => Guard(() => AddChat(cell));
+        musicAction.Click += (_, _) => Guard(() => AddMusic(cell));
         browserAction.Click += (_, _) => Guard(() =>
         {
             if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for the browser.");
@@ -593,10 +623,14 @@ public partial class MainWindow : Window
         UpdateLabel(cell);
         if (panel.Timers.ContainsKey(i)) AttachTimer(cell);
         if (panel.Browsers.ContainsKey(i)) AttachBrowser(cell);
+        if (panel.Music.ContainsKey(i)) AttachMusic(cell);
+        if (panel.Chats.ContainsKey(i)) AttachChat(cell);
         options.Opened += (_, _) =>
         {
-            release.IsEnabled = IsOccupied(cell) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
+            release.IsEnabled = IsOccupied(cell) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
             browserAction.IsEnabled = !IsOccupied(cell);
+            musicAction.IsEnabled = !IsOccupied(cell);
+            chatAction.IsEnabled = !IsOccupied(cell);
             omniAction.IsEnabled = !IsOccupied(cell);
             gitAction.IsEnabled = !IsOccupied(cell);
             timerAction.IsEnabled = !IsOccupied(cell) || cell.TimerView != null;
@@ -604,7 +638,7 @@ public partial class MainWindow : Window
             assign.IsEnabled = WindowList.SelectedItem is WindowInfo;
             expand.ToolTip = expand.IsEnabled ? "Open this tile in its own resizable panel." : "Assign an app or add a tool to this tile first.";
             assign.ToolTip = assign.IsEnabled ? "Assign the selected sidebar application to this tile." : "Select an application in the sidebar first.";
-            release.ToolTip = cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
+            release.ToolTip = cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
                 release.IsEnabled ? "Return the app to the desktop and clear this assignment." : "No app is assigned to this tile.";
         };
         expand.Click += (_, _) => Guard(() => TogglePlayer(cell));
@@ -714,7 +748,7 @@ public partial class MainWindow : Window
                     c.Index == DefaultTools.Slot(tool));
                 if (cell == null)
                     continue;
-                if (cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
+                if (cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
                     (cell.Panel.Assignments.TryGetValue(cell.Index, out var explicitAssignment) && explicitAssignment.ExplicitTool)) continue;
                 if (tool == DefaultToolKind.Omni && cell.OmniView != null)
                 {
@@ -928,6 +962,48 @@ public partial class MainWindow : Window
         cell.BrowserView = view;
         view.TitleChanged += () => { if (cell.BrowserView == view) UpdateLabel(cell); };
         ((Grid)cell.Surface.Parent).Children.Add(view);
+        cell.Hint.Visibility = Visibility.Collapsed;
+        cell.ExpandAction.IsEnabled = true;
+        UpdateLabel(cell);
+    }
+
+    void AddChatTool(object sender, RoutedEventArgs e) => Guard(() => AddChat(EmptyToolCell()));
+
+    void AddChat(Cell cell)
+    {
+        if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for chat.");
+        cell.Panel.Chats[cell.Index] = new ChatTile();
+        AttachChat(cell);
+    }
+
+    void AttachChat(Cell cell)
+    {
+        var settings = cell.Panel.Chats[cell.Index];
+        Release(cell, true);
+        cell.Panel.Chats[cell.Index] = settings;
+        cell.ChatView = new ChatTileView(settings);
+        ((Grid)cell.Surface.Parent).Children.Add(cell.ChatView);
+        cell.Hint.Visibility = Visibility.Collapsed;
+        cell.ExpandAction.IsEnabled = true;
+        UpdateLabel(cell);
+    }
+
+    void AddMusicTool(object sender, RoutedEventArgs e) => Guard(() => AddMusic(EmptyToolCell()));
+
+    void AddMusic(Cell cell)
+    {
+        if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for music.");
+        cell.Panel.Music[cell.Index] = new MusicTile();
+        AttachMusic(cell);
+    }
+
+    void AttachMusic(Cell cell)
+    {
+        var settings = cell.Panel.Music[cell.Index];
+        Release(cell, true);
+        cell.Panel.Music[cell.Index] = settings;
+        cell.MusicView = new MusicTileView(settings);
+        ((Grid)cell.Surface.Parent).Children.Add(cell.MusicView);
         cell.Hint.Visibility = Visibility.Collapsed;
         cell.ExpandAction.IsEnabled = true;
         UpdateLabel(cell);
@@ -1163,6 +1239,31 @@ public partial class MainWindow : Window
 
     void ReturnPlayersClick(object sender, RoutedEventArgs e) => Guard(ReturnAllPlayers);
 
+    void RefreshPanelsClick(object sender, RoutedEventArgs e) => Guard(RefreshPanelScreens);
+
+    void RefreshPanelScreens()
+    {
+        UpdateLayout();
+        int refreshed = 0;
+        var errors = new List<string>();
+        foreach (var cell in cells.Where(c => c.Surface.Lease != null && c.Surface.IsVisible &&
+            Window.GetWindow(c.Tile)?.WindowState != WindowState.Minimized))
+        {
+            try
+            {
+                cell.Surface.RefreshAttachedWindow();
+                refreshed++;
+            }
+            catch (Exception error) when (error is InvalidOperationException or Win32Exception)
+            {
+                errors.Add($"{CellTitle(cell)}: {error.Message}");
+            }
+        }
+        Status.Text = errors.Count > 0
+            ? $"Refreshed {refreshed} panel screens. " + string.Join("; ", errors)
+            : $"Refreshed {refreshed} panel screens.";
+    }
+
     void ResizeDockedWindows()
     {
         // Independent games do not inherit minimize/restore from a Perch owner.
@@ -1222,6 +1323,8 @@ public partial class MainWindow : Window
         panel.Rows = rows;
         foreach (int key in panel.Assignments.Keys.Where(k => k >= capacity).ToList()) panel.Assignments.Remove(key);
         foreach (int key in panel.Timers.Keys.Where(k => k >= capacity).ToList()) panel.Timers.Remove(key);
+        foreach (int key in panel.Chats.Keys.Where(k => k >= capacity).ToList()) panel.Chats.Remove(key);
+        foreach (int key in panel.Music.Keys.Where(k => k >= capacity).ToList()) panel.Music.Remove(key);
         foreach (int key in panel.Browsers.Keys.Where(k => k >= capacity).ToList()) panel.Browsers.Remove(key);
         while (layout.Grid.RowDefinitions.Count > rows) layout.Grid.RowDefinitions.RemoveAt(layout.Grid.RowDefinitions.Count - 1);
         while (layout.Grid.RowDefinitions.Count < rows) layout.Grid.RowDefinitions.Add(new RowDefinition());
@@ -1427,6 +1530,8 @@ public partial class MainWindow : Window
         {
             if (closing || profile != restoringProfile) return;
             if (!cells.Contains(c)) continue;
+            if (!IsOccupied(c) && c.Panel.Chats.ContainsKey(c.Index)) AttachChat(c);
+            if (!IsOccupied(c) && c.Panel.Music.ContainsKey(c.Index)) AttachMusic(c);
             if (!IsOccupied(c) && c.Panel.Browsers.ContainsKey(c.Index))
             {
                 AttachBrowser(c);
@@ -1587,6 +1692,27 @@ public partial class MainWindow : Window
         png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(preview));
         using var stream = File.Create(Path.Combine(Path.GetTempPath(), "perch-layout-panels-preview.png"));
         png.Save(stream);
+    }
+
+    internal void RunChatSmokeTest()
+    {
+        AddPanel(this, new RoutedEventArgs());
+        var cell = cells.First();
+        AddChat(cell);
+        var settings = cell.Panel.Chats[cell.Index];
+        var view = cell.ChatView;
+        UpdateLayout();
+        TogglePlayer(cell); ReturnPlayer(cell);
+        if (cell.ChatView != view) throw new Exception("Expand/Return replaced chat view.");
+        _ = BuildWindowDiagnostics();
+        Release(cell, false);
+        RestoreAssignments(this, new RoutedEventArgs());
+        if (cell.ChatView == null || cell.Panel.Chats[cell.Index] != settings) throw new Exception("Chat restore lost conversations.");
+        Build();
+        cell = cells.First();
+        if (cell.ChatView == null || cell.Panel.Chats[cell.Index] != settings) throw new Exception("Layout rebuild lost chat.");
+        Release(cell, true);
+        if (IsOccupied(cell) || cell.Panel.Chats.ContainsKey(cell.Index)) throw new Exception("Chat release did not clear tile.");
     }
 
     internal void RunTeamTimerSmokeTest()

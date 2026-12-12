@@ -26,6 +26,8 @@ public sealed class PanelProfile
     public double Height { get; set; } = 0.65;
     public Dictionary<int, Assignment> Assignments { get; set; } = new();
     public Dictionary<int, TeamTimer> Timers { get; set; } = new();
+    public Dictionary<int, ChatTile> Chats { get; set; } = new();
+    public Dictionary<int, MusicTile> Music { get; set; } = new();
     public Dictionary<int, BrowserTile> Browsers { get; set; } = new();
 }
 
@@ -69,6 +71,13 @@ public sealed class Profile
                 p.Assignments.ContainsKey(b.Key) || p.Timers.ContainsKey(b.Key)))
                 throw new InvalidDataException("Invalid or overlapping browser tile.");
             foreach (var browser in p.Browsers.Values) browser.Validate();
+            if (p.Music == null || p.Music.Any(m => m.Key < 0 || m.Key >= p.Columns * p.Rows || m.Value == null || p.Assignments.ContainsKey(m.Key) || p.Timers.ContainsKey(m.Key) || p.Browsers.ContainsKey(m.Key)))
+                throw new InvalidDataException("Invalid or overlapping music tile.");
+            foreach (var music in p.Music.Values) music.Validate();
+            if (p.Chats == null || p.Chats.Any(c => c.Key < 0 || c.Key >= p.Columns * p.Rows || c.Value == null ||
+                p.Assignments.ContainsKey(c.Key) || p.Timers.ContainsKey(c.Key) || p.Browsers.ContainsKey(c.Key) || p.Music.ContainsKey(c.Key)))
+                throw new InvalidDataException("Invalid or overlapping chat tile.");
+            foreach (var chat in p.Chats.Values) chat.Validate();
         }
     }
 }

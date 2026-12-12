@@ -69,6 +69,15 @@ internal sealed class WindowSurface : HwndHost
 
     public void ReturnToGrid() => Lease?.ReturnToGrid(container);
 
+    public void RefreshAttachedWindow()
+    {
+        if (!IsVisible || Lease == null) return;
+        pictureInPictureResize.Stop();
+        pictureInPictureViewport = null;
+        Lease.RefreshPlacement(container);
+        PlacementError = null;
+    }
+
     public void ResizeAttachedWindow()
     {
         if (!IsVisible) return;
