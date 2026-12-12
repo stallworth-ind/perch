@@ -75,6 +75,8 @@ Choose **View > Tools > Open Authenticator**, or **tile menu > Open Authenticato
 
 The tile is labeled **Open Authenticator**. **Tile menu > Authenticator: codes only** crops the app's top controls while docked. Use **Adjust authenticator view…** to set top and left cropping, including a sidebar, for your app version and display size. Cropping is a view adjustment; it does not remove the app's interface or extract its codes. Turn codes-only mode off to see the full app in the tile.
 
+Perch checks the window's actual clipping region after placement and restores it if the app rebuilds its custom frame. If Open Authenticator enforces a minimum size, overflow is clipped to the tile instead of repeatedly forcing a smaller window. This does not scale the app's interface; enlarge the tile or use Expand if an account or control is outside the visible area.
+
 **Expand** always shows the full app, including its settings and account controls; use it to unlock the authenticator or manage accounts if controls are cropped out. **Return** restores the compact view. **Release** returns the app to the desktop with its original window geometry. Save your profile to retain the tool placement and crop settings; **Restore assignments** reattaches an available window or launches the installed Store app. Open Authenticator continues to own account storage and code generation; Perch profiles contain only window assignment and view settings, not authenticator secrets.
 
 ## Chat tile

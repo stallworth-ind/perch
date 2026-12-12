@@ -91,6 +91,33 @@ public partial class MainWindow
             var viewport = git.Surface.ScreenBounds();
             if (!authLease.IsNativeDock || cropped.Top >= viewport.Top || cropped.Left >= viewport.Left || CellTitle(git) != "Open Authenticator")
                 throw new Exception("Authenticator crop or label failed.");
+            void VerifyAuthenticatorClip()
+            {
+                Native.GetWindowRect(fixture.Handle, out var actual);
+                var visible = git.Surface.ScreenBounds();
+                nint region = Native.CreateRectRgn(0, 0, 0, 0);
+                try
+                {
+                    if (Native.GetWindowRgn(fixture.Handle, region) == 0) throw new Exception("Authenticator lost its tile crop.");
+                    Native.GetRgnBox(region, out var clip);
+                    if (actual.Left + clip.Left < visible.Left || actual.Top + clip.Top < visible.Top ||
+                        actual.Left + clip.Right > visible.Right || actual.Top + clip.Bottom > visible.Bottom)
+                        throw new Exception("Authenticator escaped its tile boundary.");
+                }
+                finally { Native.DeleteObject(region); }
+            }
+            // Model the app asynchronously enforcing a minimum size and clearing
+            // the host's region after the initial placement callback has returned.
+            Native.Check(Native.SetWindowPos(fixture.Handle, 0, cropped.Left, cropped.Top,
+                Math.Max(900, cropped.Right - cropped.Left), Math.Max(800, cropped.Bottom - cropped.Top), 0x0614));
+            Native.SetWindowRgn(fixture.Handle, 0, true);
+            git.Surface.ResizeAttachedWindow(); VerifyAuthenticatorClip();
+            Native.GetWindowRect(fixture.Handle, out var minimumSized);
+            git.Surface.ResizeAttachedWindow();
+            Native.GetWindowRect(fixture.Handle, out var idleSized);
+            if (!idleSized.Equals(minimumSized)) throw new Exception("Authenticator idle tick fought its minimum size.");
+            Native.SetWindowRgn(fixture.Handle, Native.CreateRectRgn(0, 0, 900, 800), true);
+            git.Surface.ResizeAttachedWindow(); VerifyAuthenticatorClip();
             Profiles.Save(savedPath, profile);
             var savedAuth = Profiles.Load(savedPath).Panels[0].Assignments[git.Index];
             if (savedAuth.DefaultTool != DefaultToolKind.Authenticator || !savedAuth.ExplicitTool || savedAuth.AuthenticatorCropTop != 80 || savedAuth.AuthenticatorCropLeft != 32)

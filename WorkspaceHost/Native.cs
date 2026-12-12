@@ -436,7 +436,7 @@ internal sealed class WindowLease
         try
         {
             var occlusions = IsExpanded ? Array.Empty<Native.Rect>() : PanelOcclusions?.Invoke() ?? Array.Empty<Native.Rect>();
-            if (occlusions.Length == 0 && occlusionSignature != null)
+            if (!Window.IsAuthenticator && occlusions.Length == 0 && occlusionSignature != null)
             {
                 // Rebuild the normal tile crop after a covering panel moves away.
                 RestoreOriginalRegion();
@@ -444,7 +444,7 @@ internal sealed class WindowLease
                 childContainer = 0; occlusionSignature = null;
             }
             ResizeCore(container, resizePictureInPicture);
-            if (!released && !releasing && occlusions.Length > 0) ApplyPanelOcclusions(container, occlusions);
+            if (!released && !releasing && (occlusions.Length > 0 || Window.IsAuthenticator)) ApplyPanelOcclusions(container, occlusions);
         }
         finally { resizing = false; }
     }
@@ -458,7 +458,7 @@ internal sealed class WindowLease
             Right = Math.Min(actual.Right, viewport.Right) - actual.Left,
             Bottom = Math.Min(actual.Bottom, viewport.Bottom) - actual.Top };
         string signature = $"{actual}|{visible}|" + string.Join("|", occlusions.Select(r => r.ToString()));
-        if (signature == occlusionSignature) return;
+        if (!Window.IsAuthenticator && signature == occlusionSignature) return;
         nint region = Native.CreateRectRgn(visible.Left, visible.Top, Math.Max(visible.Left, visible.Right), Math.Max(visible.Top, visible.Bottom));
         if (region == 0) throw new InvalidOperationException("Could not create panel clipping region.");
         try
@@ -469,6 +469,19 @@ internal sealed class WindowLease
                 if (cut == 0) throw new InvalidOperationException("Could not create overlapping panel region.");
                 try { if (Native.CombineRgn(region, region, cut, 4) == 0) throw new InvalidOperationException("Could not clip overlapping panels."); }
                 finally { Native.DeleteObject(cut); }
+            }
+            if (Window.IsAuthenticator)
+            {
+                // Flutter/window-manager may rebuild its region after layout. Check
+                // the actual region even when the requested geometry is unchanged.
+                nint existing = Native.CreateRectRgn(0, 0, 0, 0);
+                if (existing == 0) throw new InvalidOperationException("Could not inspect authenticator clipping.");
+                try
+                {
+                    if (Native.GetWindowRgn(Window.Handle, existing) != 0 && Native.EqualRgn(existing, region))
+                    { occlusionSignature = signature; return; }
+                }
+                finally { Native.DeleteObject(existing); }
             }
             if (Native.SetWindowRgn(Window.Handle, region, true) == 0) throw new InvalidOperationException("Could not apply panel clipping.");
             region = 0; regionApplied = true; occlusionSignature = signature;
@@ -497,6 +510,11 @@ internal sealed class WindowLease
             double scale = Math.Max(96u, Native.GetDpiForWindow(Native.GetAncestor(container, 2))) / 96d;
             if (Window.IsAuthenticator && !IsExpanded) headerInset = (int)Math.Round(DockCropTop * scale);
             int leftInset = Window.IsAuthenticator && !IsExpanded ? (int)Math.Round(DockCropLeft * scale) : 0;
+            if (Window.IsAuthenticator)
+            {
+                ResizeAuthenticator(screen, headerInset, leftInset);
+                return;
+            }
             Native.GetWindowRect(Window.Handle, out var current);
             if (lastRequestedBounds is { } requested && lastActualBounds is { } actual &&
                 SameBounds(screen, requested) && SameBounds(current, actual) && lastHeaderInset == headerInset && lastLeftInset == leftInset &&
@@ -570,6 +588,30 @@ internal sealed class WindowLease
             childWidth = width;
             childHeight = height;
         }
+    }
+
+    void ResizeAuthenticator(Native.Rect viewport, int topInset, int leftInset)
+    {
+        Native.Check(Native.GetWindowRect(Window.Handle, out var actual));
+        int left = viewport.Left - leftInset, top = viewport.Top - topInset;
+        int width = Math.Max(1, viewport.Right - viewport.Left) + leftInset;
+        int height = Math.Max(1, viewport.Bottom - viewport.Top) + topInset;
+        bool newRequest = lastRequestedBounds is not { } previous || !SameBounds(viewport, previous) ||
+            lastHeaderInset != topInset || lastLeftInset != leftInset;
+        bool resize = newRequest && (actual.Right - actual.Left != width || actual.Bottom - actual.Top != height);
+        bool move = actual.Left != left || actual.Top != top;
+        if (move || resize)
+        {
+            // No FRAMECHANGED: Flutter's custom titlebar can recreate its region
+            // and geometry in response. Size once per viewport/crop change; accept
+            // a later minimum-size adjustment and clip overflow after placement.
+            uint flags = 0x0614u | (resize ? 0u : 0x0001u) | (move ? 0u : 0x0002u);
+            Native.Check(Native.SetWindowPos(Window.Handle, 0, left, top, width, height, flags));
+        }
+        Native.Check(Native.GetWindowRect(Window.Handle, out actual));
+        lastRequestedBounds = viewport; lastActualBounds = actual;
+        lastHeaderInset = topInset; lastLeftInset = leftInset;
+        PlacementDiagnostics = $"Authenticator tile: {viewport}; crop: left={leftInset}, top={topInset}; actual window: {actual}.";
     }
 
     void ResizePictureInPicture(Native.Rect viewport, bool allowSizeChange)
