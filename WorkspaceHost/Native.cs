@@ -127,6 +127,8 @@ internal static class Native
 
     [DllImport("gdi32.dll")]
     public static extern int GetRgnBox(nint region, out Rect bounds);
+    [DllImport("gdi32.dll")]
+    public static extern bool PtInRegion(nint region, int x, int y);
 
     [DllImport("user32.dll")]
     public static extern uint GetDpiForWindow(nint h);
@@ -323,6 +325,8 @@ internal sealed class WindowLease
     int lastHeaderInset = -1;
     double pictureInPictureAspect;
     Native.Rect? pictureInPictureClip;
+    public Func<Native.Rect[]>? PanelOcclusions { get; set; }
+    string? occlusionSignature;
     nint childContainer;
     int childWidth;
     int childHeight;
@@ -371,6 +375,14 @@ internal sealed class WindowLease
             // it cannot promote the host or take activation during assignment.
             MaintainPassivePolicy();
             Native.ShowWindow(window.Handle, KeepPassive ? 4 : 9);
+            originalRegion = Native.CreateRectRgn(0, 0, 0, 0);
+            if (originalRegion == 0)
+                throw new InvalidOperationException("Could not save the player's window region.");
+            if (Native.GetWindowRgn(window.Handle, originalRegion) == 0)
+            {
+                Native.DeleteObject(originalRegion);
+                originalRegion = 0;
+            }
             if (IsNativeDock)
             {
                 // GPU-backed emulator windows retain their original native hierarchy,
@@ -379,14 +391,6 @@ internal sealed class WindowLease
                 if ((style & Native.Child) != 0)
                     throw new InvalidOperationException("Release this player from the previous host before assigning it.");
 
-                originalRegion = Native.CreateRectRgn(0, 0, 0, 0);
-                if (originalRegion == 0)
-                    throw new InvalidOperationException("Could not save the player's window region.");
-                if (Native.GetWindowRgn(window.Handle, originalRegion) == 0)
-                {
-                    Native.DeleteObject(originalRegion);
-                    originalRegion = 0;
-                }
                 if (!KeepIndependentActivation)
                     Native.WindowValue(window.Handle, -8, Native.GetAncestor(container, 2));
             }
@@ -422,10 +426,49 @@ internal sealed class WindowLease
     {
         // Native placement sends synchronous notifications that can reenter WPF
         // layout. Finish the current placement before accepting another pass.
-        if (resizing) return;
+        if (resizing || released || releasing || !Native.IsWindow(Window.Handle)) return;
         resizing = true;
-        try { ResizeCore(container, resizePictureInPicture); }
+        try
+        {
+            var occlusions = IsExpanded ? Array.Empty<Native.Rect>() : PanelOcclusions?.Invoke() ?? Array.Empty<Native.Rect>();
+            if (occlusions.Length == 0 && occlusionSignature != null)
+            {
+                // Rebuild the normal tile crop after a covering panel moves away.
+                RestoreOriginalRegion();
+                lastRequestedBounds = null; pictureInPictureClip = null;
+                childContainer = 0; occlusionSignature = null;
+            }
+            ResizeCore(container, resizePictureInPicture);
+            if (!released && !releasing && occlusions.Length > 0) ApplyPanelOcclusions(container, occlusions);
+        }
         finally { resizing = false; }
+    }
+
+    void ApplyPanelOcclusions(nint container, Native.Rect[] occlusions)
+    {
+        if (!Native.GetWindowRect(Window.Handle, out var actual)) return;
+        var viewport = screenBounds != null ? screenBounds() : ContainerBounds(container);
+        var visible = new Native.Rect { Left = Math.Max(actual.Left, viewport.Left) - actual.Left,
+            Top = Math.Max(actual.Top, viewport.Top) - actual.Top,
+            Right = Math.Min(actual.Right, viewport.Right) - actual.Left,
+            Bottom = Math.Min(actual.Bottom, viewport.Bottom) - actual.Top };
+        string signature = $"{actual}|{visible}|" + string.Join("|", occlusions.Select(r => r.ToString()));
+        if (signature == occlusionSignature) return;
+        nint region = Native.CreateRectRgn(visible.Left, visible.Top, Math.Max(visible.Left, visible.Right), Math.Max(visible.Top, visible.Bottom));
+        if (region == 0) throw new InvalidOperationException("Could not create panel clipping region.");
+        try
+        {
+            foreach (var cover in occlusions)
+            {
+                nint cut = Native.CreateRectRgn(cover.Left - actual.Left, cover.Top - actual.Top, cover.Right - actual.Left, cover.Bottom - actual.Top);
+                if (cut == 0) throw new InvalidOperationException("Could not create overlapping panel region.");
+                try { if (Native.CombineRgn(region, region, cut, 4) == 0) throw new InvalidOperationException("Could not clip overlapping panels."); }
+                finally { Native.DeleteObject(cut); }
+            }
+            if (Native.SetWindowRgn(Window.Handle, region, true) == 0) throw new InvalidOperationException("Could not apply panel clipping.");
+            region = 0; regionApplied = true; occlusionSignature = signature;
+        }
+        finally { if (region != 0) Native.DeleteObject(region); }
     }
 
     void ResizeCore(nint container, bool resizePictureInPicture)
@@ -469,6 +512,7 @@ internal sealed class WindowLease
                 }
                 // Windows owns clip after a successful SetWindowRgn call.
                 regionApplied = true;
+                occlusionSignature = null;
             }
 
             // SetWindowRgn itself sends placement notifications. Apply the final
@@ -569,6 +613,7 @@ internal sealed class WindowLease
                 throw new InvalidOperationException("Could not clip PiP to its panel.");
             }
             regionApplied = true;
+            occlusionSignature = null;
             pictureInPictureClip = crop;
         }
         if (allowSizeChange) lastRequestedBounds = viewport;

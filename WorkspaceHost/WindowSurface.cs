@@ -10,10 +10,12 @@ internal sealed class WindowSurface : HwndHost
     nint moveHook;
     readonly Native.WinEventProcedure moveCallback;
     bool moveResizePending;
+    string? panelClipSignature;
     readonly DispatcherTimer pictureInPictureResize = new() { Interval = TimeSpan.FromMilliseconds(150) };
     Native.Rect? pictureInPictureViewport;
     public string? PlacementError { get; private set; }
     public event Action<string>? PlacementFailed;
+    public Func<Native.Rect[]>? PanelOcclusions { get; set; }
 
     public WindowSurface()
     {
@@ -46,6 +48,7 @@ internal sealed class WindowSurface : HwndHost
             throw new InvalidOperationException("Cell is not ready.");
         Release();
         Lease = new WindowLease(window, container, ScreenBounds);
+        Lease.PanelOcclusions = () => PanelOcclusions?.Invoke() ?? Array.Empty<Native.Rect>();
         pictureInPictureViewport = window.IsPictureInPicture ? ScreenBounds() : null;
         uint thread = Native.GetWindowThreadProcessId(window.Handle, out uint process);
         // Out-of-context and scoped to the hosted app's thread. No injection into
@@ -62,6 +65,8 @@ internal sealed class WindowSurface : HwndHost
         moveHook = 0;
         Lease?.Release();
         Lease = null;
+        if (panelClipSignature != null && container != 0) Native.SetWindowRgn(container, 0, true);
+        panelClipSignature = null;
         PlacementError = null;
     }
 
@@ -83,6 +88,7 @@ internal sealed class WindowSurface : HwndHost
         if (!IsVisible) return;
         try
         {
+            ClipAnchorToPanels();
             if (Lease is { KeepPassive: true })
             {
                 var viewport = ScreenBounds();
@@ -110,6 +116,36 @@ internal sealed class WindowSurface : HwndHost
                 PlacementFailed?.Invoke(error.Message);
             }
         }
+    }
+
+    void ClipAnchorToPanels()
+    {
+        if (container == 0) return;
+        var covers = PanelOcclusions?.Invoke() ?? Array.Empty<Native.Rect>();
+        if (Lease?.IsExpanded == true) covers = Array.Empty<Native.Rect>();
+        if (covers.Length == 0)
+        {
+            if (panelClipSignature != null) Native.SetWindowRgn(container, 0, true);
+            panelClipSignature = null; return;
+        }
+        Native.Check(Native.GetWindowRect(container, out var actual));
+        string signature = actual + "|" + string.Join("|", covers.Select(r => r.ToString()));
+        if (signature == panelClipSignature) return;
+        nint region = Native.CreateRectRgn(0, 0, actual.Right - actual.Left, actual.Bottom - actual.Top);
+        if (region == 0) throw new InvalidOperationException("Could not clip native panel anchor.");
+        try
+        {
+            foreach (var cover in covers)
+            {
+                nint cut = Native.CreateRectRgn(cover.Left - actual.Left, cover.Top - actual.Top, cover.Right - actual.Left, cover.Bottom - actual.Top);
+                if (cut == 0) throw new InvalidOperationException("Could not clip native panel anchor.");
+                try { if (Native.CombineRgn(region, region, cut, 4) == 0) throw new InvalidOperationException("Could not clip native panel anchor."); }
+                finally { Native.DeleteObject(cut); }
+            }
+            if (Native.SetWindowRgn(container, region, true) == 0) throw new InvalidOperationException("Could not clip native panel anchor.");
+            region = 0; panelClipSignature = signature;
+        }
+        finally { if (region != 0) Native.DeleteObject(region); }
     }
 
     void OnNativeMove(nint hook, uint eventType, nint window, int objectId, int childId, uint thread, uint time)

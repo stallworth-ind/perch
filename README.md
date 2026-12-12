@@ -2,6 +2,32 @@
 
 Perch is a Windows desktop workspace that organizes running apps into a customizable grid, with expandable panels, saved layouts, and built-in process and network diagnostics.
 
+**Status: prototype (0.12.6). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
+
+![Perch prototype with six BlueStacks instances in the Players panel, plus video Picture-in-Picture, Omni's Git Bash terminal, and the local music player](docs/images/perch-prototype-workspace.png)
+
+Six BlueStacks home screens above separate Video, Tools, and MyTunes panels, with Picture-in-Picture video, Omni's Git Bash terminal, and a loaded music folder.
+
+![Perch prototype with Football Head Coach loading in six BlueStacks instances alongside video, terminal, and music panels](docs/images/perch-prototype-football.png)
+
+The same workspace with Football Head Coach loading across all six instances.
+
+![Perch prototype with Borderlands 2 as the main game panel, alongside video, Omni process diagnostics, music, a countdown timer, and a browser tile](docs/images/perch-prototype-borderlands.png)
+
+A game-focused layout with Borderlands 2, Picture-in-Picture video, Omni process diagnostics, music, a countdown timer, and a browser tile. The Available Applications sidebar is collapsed to leave more room for the workspace.
+
+![Perch prototype with the built-in browser expanded into its own resizable panel over the game workspace](docs/images/perch-prototype-browser-expanded.png)
+
+The built-in browser expanded for more reading space. Close the expanded panel to return the browser to its tile with its page and session preserved.
+
+![Perch prototype with Omni process diagnostics expanded into its own panel, showing RAM, commit, CPU, and health columns](docs/images/perch-prototype-omni-expanded.png)
+
+Omni expanded to inspect the process list and resource usage. Close the expanded panel to return the dashboard to its tile.
+
+Panels can be moved, resized, expanded, and saved as a profile. The Available Applications sidebar supplies running windows to assign to tiles.
+
+Current tools include a WebView2 browser, local music player, countdown timers, and a text chat tile with OpenAI, Claude, and custom compatible API connections.
+
 ## Layout panels
 
 Perch starts with an empty workspace. Click **Add layout panel**, or use **Layout > Panels > Add panel**. Drag a panel's title to position it anywhere in the workspace; drag its lower-right grip to resize. Panels can overlap; dragging a title brings that panel to the front.
@@ -9,6 +35,8 @@ Perch starts with an empty workspace. Click **Add layout panel**, or use **Layou
 Use **Configure** on a panel to edit its name, columns, and rows. Use **X** to close that panel and release its apps to the desktop. Other panels keep their apps, timers, and popouts. You can close the last panel. **Layout > New / close layout** releases all hosted apps and starts a fresh empty layout; save the current profile first if you want to keep it.
 
 Save a profile to retain panel positions and sizes. Open it through **File > Profiles > Open**, then **Restore assignments** to reattach running apps. Older profiles open in their original weighted column arrangement and can then be moved freely. The Players/Tools layouts remain available under **Layout > Presets**. Optional automatic tools still use the named Tools panel.
+
+New panels open in front of existing panels, including docked native games and browser PiP. Overlapping native content is clipped so the foreground panel's title, controls, and tiles stay accessible. Select a panel from the panel selector to bring it forward without moving other panels. Moving or closing the foreground panel reveals the content underneath. `WorkspaceHost.exe --panel-self-test` checks this with isolated native fixtures and writes results to `%TEMP%\perch-panel-self-test.txt`.
 
 
 ## Run
@@ -35,7 +63,7 @@ Perch accepts a browser's own minimum-size or asynchronous size adjustment inste
 
 ## Launch and dock tools
 
-Choose **View > Tools > Omni dashboard**, **Git Bash**, or **Web browser** to launch a tool into an empty tile in the selected panel. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose **Launch Omni dashboard**, **Launch Git Bash**, or **Add web browser**. No panel name or slot number is required.
+Choose **View > Tools > Omni dashboard**, **Git Bash**, **Web browser**, **Music player**, or **Chat** to launch a tool into an empty tile in the selected panel. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose its launch/add action. No panel name or slot number is required.
 
 Omni and Git Bash support the same **Expand/Return** flow as other tiles. Git Bash opens a new shell for an explicit launch; it does not take over an existing shell. **Release** returns that shell to the desktop without closing it. You can also drag a running Git Bash window from Available Applications into a tile. Releasing Omni closes its dashboard and stops its observer, leaving monitored applications alone.
 
@@ -52,6 +80,31 @@ Use **⋯ > New chat** for another conversation, **Copy conversation** to transf
 Save your Perch profile to retain connections, conversations, and drafts. These are ordinary local profile JSON files containing chat text. API keys are stored separately in Windows Credential Manager and are tied to the connection, endpoint, and protocol. Leave the key field blank to keep the saved key, or select **Remove saved key**. Changing endpoints requires saving a key for that endpoint. API calls use the provider account's billing and access; browser and Codex chat histories are separate and are not imported. This tile sends text conversations only; it does not run project tools or read your workspace.
 
 Run `WorkspaceHost.exe --chat-self-test` to check provider requests and streaming with local HTTP fixtures, cancellation, failures, Windows credential isolation, profile compatibility, compact rendering, and tile lifecycle. Results are written to `%TEMP%\perch-chat-self-test.txt`. The test makes no external API requests.
+
+### Connect OpenAI
+
+1. Open [OpenAI API keys](https://platform.openai.com/api-keys), create a secret key named `perch`, and copy the full secret when it is displayed. An active key's masked value and Tracking ID cannot be used as the secret; if you did not save the secret, create another key. Paste it directly into Perch's API key field.
+2. In the chat tile, select **OpenAI**, then open **⋯ > Chat settings**. Enter:
+
+   | Field | Value |
+   | --- | --- |
+   | Provider name | `OpenAI` |
+   | API protocol | `OpenAI` |
+   | Full API endpoint URL | `https://api.openai.com/v1/chat/completions` |
+   | Model ID | `gpt-6.1-terra`, or another model your API account can access that supports streaming Chat Completions |
+   | API key | Your full secret key |
+
+3. Click **Save**, send a short message such as `Hello`, and save your Perch profile to retain the connection and conversation. The example model's supported endpoints are listed in its [model reference](https://developers.openai.com/api/docs/models/gpt-6.1-terra).
+
+API access and billing are managed separately from a ChatGPT subscription. Eligible subscriptions may provide API credits after activation and linking; check your account before purchasing credits. See [API billing](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) and [subscription API credit eligibility](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions).
+
+### Chat connection troubleshooting
+
+If the tile reports **No connection could be made because the target machine actively refused it (localhost:11434)**, it is trying to reach a local model server, not OpenAI. The custom connection starts with a localhost endpoint; it only works when a compatible local server is running there.
+
+To use OpenAI, select the intended provider and open **⋯ > Chat settings**. Change the endpoint to `https://api.openai.com/v1/chat/completions`, use the **OpenAI** protocol, enter your model ID, and paste the API key again. Keys are tied to the endpoint, so changing the URL does not carry the old endpoint's key across. Click **Save**, resend the message, and save your profile.
+
+An **unfinished** label means the request did not complete. The draft is restored for retry, and the unfinished turn is excluded from later requests. HTTP errors can indicate a key, model-access, quota, or billing problem; check the selected provider's settings and account.
 
 ## Built-in web browser
 
@@ -87,7 +140,12 @@ Use a game as the main panel, with supporting tools arranged around it. These ar
 | Build lab | A browser-based build calculator, map, or crafting reference |
 | Performance tuning | Omni process and network diagnostics |
 
-For the launch promo, capture three polished layouts with one clear game focal point in each. Keep supporting panels large enough to read, hide Available Applications when it is not needed, and save each layout as a profile so the screenshots can be recreated. A short Expand/Return recording can demonstrate how a supporting app becomes the main view and returns to its tile.
+For future showcase screenshots, capture three layouts with one clear game focal point in each. Keep supporting panels large enough to read, hide Available Applications when it is not needed, and save each layout as a profile so the screenshots can be recreated. A short Expand/Return recording can demonstrate how a supporting app becomes the main view and returns to its tile. Label these as prototype demonstrations.
+
+## Near-term development
+
+- **Jenkins integration:** add Perch to Jenkins over the next few days. This is planned work, not an existing CI integration. Start with a Windows agent configured for Visual Studio C++ Build Tools, the Windows SDK, CMake, .NET, and the WebView2 Runtime. Build Omni and WorkspaceHost, run the native checks and desktop fixture tests, and archive build outputs, test logs, and preview images. Desktop tests need an interactive Windows session; identify which checks can run unattended and report any skipped checks. Chat tests should use fixtures without provider keys or paid API calls.
+- Continue prototype testing of panel overlap, native hosting, resize/Expand/Return, and profile restoration before considering beta status.
 
 ### Future panel ideas
 

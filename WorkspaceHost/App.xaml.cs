@@ -18,6 +18,20 @@ public partial class App : Application
             try { (MainWindow as WorkspaceHost.MainWindow)?.RestoreAppsBeforeExit(); }
             catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
         };
+        if (e.Args.Contains("--panel-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            int result = 0;
+            var host = new MainWindow(false) { ShowInTaskbar = false };
+            try
+            {
+                host.Show(); host.UpdateLayout(); host.RunPanelOverlapSmokeTest();
+                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), "PASS: new panels cover native game, child, and PiP fixtures; native anchors are clipped; panel selector restores covered panels; closing panels restores clipping; release restores desktop regions.");
+            }
+            catch (Exception error) { result = 1; System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), error.ToString()); }
+            finally { host.Close(); }
+            Shutdown(result); return;
+        }
         if (e.Args.Contains("--chat-self-test"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

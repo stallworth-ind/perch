@@ -442,6 +442,23 @@ public partial class MainWindow : Window
         // Bring the selected panel above overlapping panels.
         foreach (var frame in panelFrames.Values) Canvas.SetZIndex(frame, 0);
         Canvas.SetZIndex(panelFrames[panel], 1);
+        ResizeDockedWindows();
+    }
+
+    Native.Rect[] PanelOcclusions(Cell cell)
+    {
+        if (expandedCells.ContainsKey(cell) || !panelFrames.TryGetValue(cell.Panel, out var own)) return Array.Empty<Native.Rect>();
+        var bounds = cell.Surface.ScreenBounds();
+        return panelFrames.Values.Where(frame => frame != own && frame.IsVisible &&
+                (Canvas.GetZIndex(frame) > Canvas.GetZIndex(own) ||
+                 (Canvas.GetZIndex(frame) == Canvas.GetZIndex(own) && Workspace.Children.IndexOf(frame) > Workspace.Children.IndexOf(own))))
+            .Select(frame =>
+            {
+                var top = frame.PointToScreen(new Point());
+                var bottom = frame.PointToScreen(new Point(frame.ActualWidth, frame.ActualHeight));
+                return new Native.Rect { Left = (int)Math.Floor(top.X), Top = (int)Math.Floor(top.Y),
+                    Right = (int)Math.Ceiling(bottom.X), Bottom = (int)Math.Ceiling(bottom.Y) };
+            }).Where(r => r.Left < bounds.Right && r.Right > bounds.Left && r.Top < bounds.Bottom && r.Bottom > bounds.Top).ToArray();
     }
 
     void CreatePanel(PanelProfile panel)
@@ -600,6 +617,7 @@ public partial class MainWindow : Window
         };
         content.Children.Add(surface);
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
+        surface.PanelOcclusions = () => PanelOcclusions(cell);
         chatAction.Click += (_, _) => Guard(() => AddChat(cell));
         musicAction.Click += (_, _) => Guard(() => AddMusic(cell));
         browserAction.Click += (_, _) => Guard(() =>
@@ -1280,7 +1298,7 @@ public partial class MainWindow : Window
         {
             foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
                 view.Terminal.Reconcile();
-            foreach (var cell in cells.Where(c => c.Surface.Lease is { IsNativeDock: true } or { KeepPassive: true } || expandedCells.ContainsKey(c)))
+            foreach (var cell in cells.Where(c => c.Surface.Lease != null))
             {
                 if (Window.GetWindow(cell.Tile)?.WindowState != WindowState.Minimized)
                     cell.Surface.ResizeAttachedWindow();
@@ -1295,6 +1313,12 @@ public partial class MainWindow : Window
             return;
         ColumnsChoice.SelectedItem = profile.Panels[i].Columns;
         RowsChoice.SelectedItem = profile.Panels[i].Rows;
+        if (panelFrames.TryGetValue(profile.Panels[i], out var selected))
+        {
+            foreach (var frame in panelFrames.Values) Canvas.SetZIndex(frame, 0);
+            Canvas.SetZIndex(selected, 1);
+            ResizeDockedWindows();
+        }
     }
 
     void ApplyGrid(object s, RoutedEventArgs e) => Guard(() =>
@@ -1646,6 +1670,55 @@ public partial class MainWindow : Window
         finally
         {
             menu.IsOpen = false;
+        }
+    }
+
+    internal void RunPanelOverlapSmokeTest()
+    {
+        AddPanel(this, new RoutedEventArgs());
+        var back = profile.Panels[0]; back.X = 0; back.Y = 0; back.Width = 1; back.Height = 1;
+        PanelChoice.SelectedIndex = 0; ColumnsChoice.SelectedItem = 1; RowsChoice.SelectedItem = 1;
+        ApplyGrid(this, new RoutedEventArgs());
+        var cell = cells.First();
+        foreach (var process in new[] { "HD-Player", "fixture", "firefox" })
+        {
+            nint fixture = Native.CreateWindowEx(0, "button", "Panel overlap fixture", 0x10CF0000, 30, 40, 300, 240, 0, 0, 0, 0);
+            if (fixture == 0) throw new Exception("Could not create panel overlap fixture.");
+            nint region = Native.CreateRectRgn(0, 0, 0, 0);
+            try
+            {
+                Attach(cell, new WindowInfo(fixture, process == "firefox" ? "Picture-in-Picture" : "Panel fixture", process));
+                AddPanel(this, new RoutedEventArgs());
+                var front = profile.Panels.Last(); front.X = 0.2; front.Y = 0.2; front.Width = 0.5; front.Height = 0.65;
+                ArrangePanels(); UpdateLayout(); ResizeDockedWindows();
+                var point = panelFrames[front].PointToScreen(new Point(40, 12));
+                void ExpectCut(bool cut)
+                {
+                    Native.GetWindowRect(fixture, out var actual);
+                    int kind = Native.GetWindowRgn(fixture, region);
+                    bool visible = kind == 0 || Native.PtInRegion(region, (int)point.X - actual.Left, (int)point.Y - actual.Top);
+                    if (visible == cut) throw new Exception($"{process}: overlap clipping was incorrect (cut={cut}).");
+                }
+                ExpectCut(true);
+                Native.GetWindowRect(cell.Surface.Handle, out var anchor);
+                if (Native.GetWindowRgn(cell.Surface.Handle, region) == 0 ||
+                    Native.PtInRegion(region, (int)point.X - anchor.Left, (int)point.Y - anchor.Top))
+                    throw new Exception("Native anchor still blocks the foreground panel header.");
+                // Selecting a covered panel must recover it without moving others.
+                PanelChoice.SelectedIndex = 0; UpdateLayout(); ResizeDockedWindows(); ExpectCut(false);
+                SelectPanel(front); UpdateLayout(); ResizeDockedWindows(); ExpectCut(true);
+                front.X = 0.7; front.Width = 0.3;
+                ArrangePanels(); UpdateLayout(); ResizeDockedWindows(); ExpectCut(false);
+                front.X = 0.2; front.Width = 0.5;
+                ArrangePanels(); UpdateLayout(); ResizeDockedWindows(); ExpectCut(true);
+                RemovePanel(this, new RoutedEventArgs()); UpdateLayout(); ResizeDockedWindows(); ExpectCut(false);
+                Release(cell, true);
+                if (Native.GetWindowRgn(fixture, region) != 0) throw new Exception("Release retained overlap clipping.");
+            }
+            finally
+            {
+                Release(cell, true); Native.DeleteObject(region); Native.DestroyWindow(fixture);
+            }
         }
     }
 
