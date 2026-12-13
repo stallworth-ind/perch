@@ -1524,7 +1524,7 @@ public partial class MainWindow : Window
         while (profile.Panels.Any(p => p.Name == $"Panel {number}")) number++;
         var panel = new PanelProfile
         {
-            Name = $"Panel {number}", Columns = 1, Rows = 2, Weight = 1,
+            Name = $"Panel {number}", Columns = 1, Rows = 1, Weight = 1,
             X = Math.Min(0.4, profile.Panels.Count * 0.04), Y = Math.Min(0.3, profile.Panels.Count * 0.04)
         };
         profile.Panels.Add(panel);

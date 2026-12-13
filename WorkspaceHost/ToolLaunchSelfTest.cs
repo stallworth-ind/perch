@@ -31,6 +31,9 @@ public partial class MainWindow
         }
 
         NewLayout(this, new RoutedEventArgs());
+        AddPanel(this, new RoutedEventArgs());
+        ColumnsChoice.SelectedItem = 1; RowsChoice.SelectedItem = 2;
+        ApplyGrid(this, new RoutedEventArgs());
         var savedPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
         Native.GetWindowRect(fixture.Handle, out var originalBounds);
         var originalOwner = Native.GetStyle(fixture.Handle, -8);
