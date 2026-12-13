@@ -5,7 +5,6 @@ namespace WorkspaceHost;
 
 public partial class MainWindow
 {
-    readonly SemaphoreSlim authenticatorLaunchGate = new(1, 1);
     readonly SemaphoreSlim gitBashLaunchGate = new(1, 1);
 
     Cell EmptyToolCell()
@@ -29,81 +28,6 @@ public partial class MainWindow
     {
         try { await LaunchGitBashAsync(EmptyToolCell()); }
         catch (Exception error) { if (!closing) Status.Text = error.Message; }
-    }
-
-    async void AddAuthenticatorTool(object sender, RoutedEventArgs e)
-    {
-        try { await LaunchAuthenticatorAsync(EmptyToolCell()); }
-        catch (Exception error) { if (!closing) Status.Text = error.Message; }
-    }
-
-    async Task LaunchAuthenticatorAsync(Cell cell, Func<List<WindowInfo>>? discover = null, Action? launch = null, TimeSpan? timeout = null)
-    {
-        if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for Open Authenticator.");
-        var request = new object(); layoutGeneration++;
-        cell.ToolLaunch = request; cell.StartingToolName = "Open Authenticator"; UpdateLabel(cell);
-        bool Current() => !closing && cells.Contains(cell) && ReferenceEquals(cell.ToolLaunch, request);
-        await authenticatorLaunchGate.WaitAsync();
-        try
-        {
-            if (!Current()) return;
-            discover ??= Native.Windows; launch ??= AuthenticatorTool.Launch;
-            List<WindowInfo> Candidates() => discover().Where(w => DefaultTools.Matches(DefaultToolKind.Authenticator, w) &&
-                !HostedWindows().Any(app => app.Handle == w.Handle)).ToList();
-            var matches = Candidates();
-            if (matches.Count == 0 && HostedWindows().Any(w => w.IsAuthenticator))
-                throw new InvalidOperationException("Open Authenticator is already docked. Use its current tile, or Release it before assigning it elsewhere.");
-            if (matches.Count == 0) launch();
-            var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
-            while (Current())
-            {
-                matches = Candidates();
-                if (matches.Count > 1) throw new InvalidOperationException("Multiple Open Authenticator windows found. Assign the intended window from Available Applications.");
-                if (matches.Count == 1)
-                {
-                    cell.Surface.Visibility = Visibility.Visible; cell.Surface.UpdateLayout();
-                    AttachDefaultTool(cell, matches[0], DefaultToolKind.Authenticator, explicitTool: true);
-                    Refresh(); Status.Text = "Open Authenticator docked. Use Codes only / Adjust authenticator view for a compact tile; Expand opens the full app. Release returns it to the desktop.";
-                    return;
-                }
-                if (DateTime.UtcNow >= deadline) throw new InvalidOperationException("Open Authenticator has no available window yet. Unlock or open the app, then retry or assign it from Available Applications.");
-                await Task.Delay(100);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(cell.ToolLaunch, request)) { cell.ToolLaunch = null; UpdateLabel(cell); }
-            authenticatorLaunchGate.Release();
-        }
-    }
-
-    void ApplyAuthenticatorView(Cell cell)
-    {
-        if (cell.Surface.Lease is not { } lease || !lease.Window.IsAuthenticator || !cell.Panel.Assignments.TryGetValue(cell.Index, out var assignment)) return;
-        lease.DockCropTop = assignment.AuthenticatorCodesOnly ? assignment.AuthenticatorCropTop : 0;
-        lease.DockCropLeft = assignment.AuthenticatorCodesOnly ? assignment.AuthenticatorCropLeft : 0;
-        cell.Surface.RefreshAttachedWindow();
-    }
-
-    void ConfigureAuthenticatorView(Cell cell)
-    {
-        if (!cell.Panel.Assignments.TryGetValue(cell.Index, out var assignment)) return;
-        var body = new StackPanel();
-        body.Children.Add(new TextBlock { Text = "Hide toolbar / sidebar while docked. Expand always shows the full app.", TextWrapping = TextWrapping.Wrap });
-        body.Children.Add(new TextBlock { Text = "Top crop (0–400, logical pixels)" });
-        var top = new TextBox { Text = assignment.AuthenticatorCropTop.ToString() }; body.Children.Add(top);
-        body.Children.Add(new TextBlock { Text = "Left crop (0–600, logical pixels)" });
-        var left = new TextBox { Text = assignment.AuthenticatorCropLeft.ToString() }; body.Children.Add(left);
-        var dialog = OptionsDialog("Open Authenticator view", body);
-        var save = new Button { Content = "Apply", Margin = new Thickness(4), IsDefault = true }; body.Children.Add(save);
-        save.Click += (_, _) =>
-        {
-            if (!int.TryParse(top.Text, out int t) || t is < 0 or > 400 || !int.TryParse(left.Text, out int l) || l is < 0 or > 600)
-            { MessageBox.Show(dialog, "Enter top crop 0–400 and left crop 0–600."); return; }
-            assignment.AuthenticatorCropTop = t; assignment.AuthenticatorCropLeft = l; assignment.AuthenticatorCodesOnly = true;
-            ApplyAuthenticatorView(cell); dialog.Close();
-        };
-        dialog.ShowDialog();
     }
 
     async Task LaunchGitBashAsync(Cell cell, Func<List<WindowInfo>>? discover = null, Action? launch = null,

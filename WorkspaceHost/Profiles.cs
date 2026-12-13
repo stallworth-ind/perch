@@ -4,9 +4,6 @@ using System.Text.Json;
 namespace WorkspaceHost;
 public sealed class Assignment
 {
-    public bool AuthenticatorCodesOnly { get; set; } = true;
-    public int AuthenticatorCropTop { get; set; } = 96;
-    public int AuthenticatorCropLeft { get; set; }
     public bool ExplicitTool { get; set; }
     public string ProcessName { get; set; } = "";
     public string Title { get; set; } = "";
@@ -66,6 +63,12 @@ public sealed class Profile
         {
             if (p == null || p.Assignments == null || p.Timers == null || p.Browsers == null || p.Music == null || p.Movies == null || p.Chats == null || p.Authenticators == null)
                 throw new InvalidDataException("Invalid panel settings.");
+            // Legacy external-tool marker: retain the window as an ordinary assignment.
+            foreach (var assignment in p.Assignments.Values.Where(a => a != null && (int?)a.DefaultTool == 3))
+            {
+                assignment.DefaultTool = null;
+                assignment.ExplicitTool = false;
+            }
             if (p.Entertainment == null || p.Entertainment.Any(e => e.Key < 0 || e.Key >= p.Columns * p.Rows || e.Value == null ||
                 p.Assignments.ContainsKey(e.Key) || p.Timers.ContainsKey(e.Key) || p.Browsers.ContainsKey(e.Key) ||
                 p.Music.ContainsKey(e.Key) || p.Movies.ContainsKey(e.Key) || p.Chats.ContainsKey(e.Key) || p.Authenticators.ContainsKey(e.Key)))
@@ -76,10 +79,8 @@ public sealed class Profile
                     throw new InvalidDataException("Invalid entertainment settings.");
                 entertainment.Music.Validate(); entertainment.Movie.Validate();
             }
-            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash or DefaultToolKind.Authenticator)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
+            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
                 throw new InvalidDataException("Invalid panel dimensions or window assignment.");
-            if (p.Assignments.Values.Any(a => a.AuthenticatorCropTop is < 0 or > 400 || a.AuthenticatorCropLeft is < 0 or > 600))
-                throw new InvalidDataException("Invalid authenticator crop.");
             if (string.IsNullOrWhiteSpace(p.Name) || (p.X is { } x && (!double.IsFinite(x) || x < 0 || x > 1)) ||
                 !double.IsFinite(p.Y) || p.Y < 0 || p.Y > 1 || !double.IsFinite(p.Width) || p.Width <= 0 || p.Width > 1 ||
                 !double.IsFinite(p.Height) || p.Height <= 0 || p.Height > 1)

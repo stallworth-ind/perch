@@ -10,7 +10,7 @@ Perch is a Windows desktop workspace that organizes running apps into a customiz
 - **Panels over Omni:** the nested Git Bash terminal now clips beneath foreground panels using its own viewport bounds. The automated panel overlap test covers the terminal window and its native anchor, bringing panels forward, moving and closing covering panels, and restoring the released window.
 - **Validation:** Release build passed with no warnings or errors; the updated selector was verified in use by the user.
 
-Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted vault and backups, configurable chat providers and conversations, MyTunes, the local music player, and panel-overlap and native-window fitting improvements. The external Open Authenticator tool remains available.
+Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted vault and backups, configurable chat providers and conversations, MyTunes, the local music player, and panel-overlap and native-window fitting improvements.
 
 ## Prototype 0.13.0 showcase
 
@@ -124,11 +124,13 @@ Save the profile to retain tool placements. After opening it, use **File > Profi
 
 ## Perch Authenticator (native prototype)
 
-Choose **View > Tools > Perch Authenticator**, or **tile menu > Add Perch Authenticator**. This is a native tool, like Omni: its account rows resize and scroll within the tile, and **Expand/Return** preserves the same view. The code generator and vault live in the separate `Authenticator/Perch.Authenticator.csproj` library so a standalone app can use them later. The external Open Authenticator integration remains available under **Open Authenticator (external)**.
+The external Open Authenticator integration has been removed. Older external-tool assignments load as ordinary window assignments; Perch no longer launches that app or applies app-specific cropping.
+
+Choose **View > Tools > Perch Authenticator**, or **tile menu > Add Perch Authenticator**. This is a native tool, like Omni: its account rows resize and scroll within the tile, and **Expand/Return** preserves the same view. The code generator and vault live in the separate `Authenticator/Perch.Authenticator.csproj` library so a standalone app can use them later.
 
 1. Create a vault with a passphrase of at least 12 characters. Subsequent sessions require that passphrase to unlock it. Perch cannot recover a forgotten vault passphrase.
 2. Open the tile's **⋯** menu and choose **Add setup key or account URI…**. For manual setup, enter the service, account name, and Base32 setup key. Typical TOTP settings are SHA1, 6 digits, and 30 seconds; use the service's actual settings. Alternatively, paste a single `otpauth://totp` URI. **Import QR image…** reads an account QR code from a PNG/JPEG/BMP image. Camera scanning, HOTP, and Google/provider migration QR formats are not supported.
-3. Compare the code with your current authenticator, finish verification on the service, and test signing in before relying on Perch. Existing account secrets are not automatically imported from Open Authenticator.
+3. Compare the code with your current authenticator, finish verification on the service, and test signing in before relying on Perch. Existing account secrets are not automatically imported from other authenticators.
 4. Use **Export encrypted backup…** and keep the backup and vault passphrase somewhere recoverable. **Import encrypted backup…** merges accounts into an unlocked local vault, using the source backup's passphrase. On another PC, create a local vault first, then import. Duplicate accounts are skipped; existing accounts remain.
 
 The compact tile shows the account, code, countdown, and **Copy**. Copied codes are cleared from the current clipboard after 15 seconds if unchanged; this does not erase clipboard history or copies held by other applications. Right-click an account to delete it from the vault. This does not disable 2FA at its service.
@@ -139,15 +141,6 @@ Local vault files use AES-256-GCM with a PBKDF2-SHA256 passphrase key (600,000 i
 
 Run `dotnet run --project .\Authenticator.Tests\Perch.Authenticator.Tests.csproj --configuration Release` for published TOTP examples, input validation, vault/backup encryption, tamper rejection, deletion, and conflicting-write checks. Run `WorkspaceHost.exe --native-auth-self-test` for compact rendering, QR decoding, profile isolation, locking, and Expand/Return. The UI test writes `%TEMP%\perch-native-auth-self-test.txt` and synthetic preview images; both suites use temporary test vaults and do not read your real accounts.
 
-## Open Authenticator (external app)
-
-Choose **View > Tools > Open Authenticator**, or **tile menu > Open Authenticator**. Perch docks an available running window of **Open Authenticator by Skyost**, or launches its registered Microsoft Store app and waits for a window. If it is not installed, Perch displays an installation message. Get the app from [Open Authenticator's official website](https://openauthenticator.app/) or search Microsoft Store for **Open Authenticator** by **Skyost**. A portable copy can be started manually and assigned from Available Applications. Perch does not bundle the authenticator.
-
-The tile is labeled **Open Authenticator**. **Tile menu > Authenticator: codes only** crops the app's top controls while docked. Use **Adjust authenticator view…** to set top and left cropping, including a sidebar, for your app version and display size. Cropping is a view adjustment; it does not remove the app's interface or extract its codes. Turn codes-only mode off to see the full app in the tile.
-
-Perch checks the window's actual clipping region after placement and restores it if the app rebuilds its custom frame. If Open Authenticator enforces a minimum size, overflow is clipped to the tile instead of repeatedly forcing a smaller window. This does not scale the app's interface; enlarge the tile or use Expand if an account or control is outside the visible area.
-
-**Expand** always shows the full app, including its settings and account controls; use it to unlock the authenticator or manage accounts if controls are cropped out. **Return** restores the compact view. **Release** returns the app to the desktop with its original window geometry. Save your profile to retain the tool placement and crop settings; **Restore assignments** reattaches an available window or launches the installed Store app. Open Authenticator continues to own account storage and code generation; Perch profiles contain only window assignment and view settings, not authenticator secrets.
 
 ## Chat tile
 

@@ -7,8 +7,7 @@ public enum DefaultToolKind
 {
     TaskManager = 0, // Retained for reading older profiles.
     GitBash = 1,
-    Omni = 2,
-    Authenticator = 3
+    Omni = 2
 }
 
 internal static class DefaultTools
@@ -21,7 +20,6 @@ internal static class DefaultTools
     {
         DefaultToolKind.Omni => "Omni",
         DefaultToolKind.TaskManager => "Task Manager",
-        DefaultToolKind.Authenticator => "Open Authenticator",
         _ => "Git Bash"
     };
 
@@ -30,8 +28,6 @@ internal static class DefaultTools
 
     public static bool Matches(DefaultToolKind tool, WindowInfo window)
     {
-        if (tool == DefaultToolKind.Authenticator)
-            return window.ProcessName.Equals("open_authenticator", StringComparison.OrdinalIgnoreCase);
         if (tool == DefaultToolKind.Omni)
             return window.ProcessName.Equals("omni-monitor", StringComparison.OrdinalIgnoreCase);
         if (tool == DefaultToolKind.TaskManager)
@@ -63,7 +59,6 @@ internal static class DefaultTools
 
     public static void Launch(DefaultToolKind tool)
     {
-        if (tool == DefaultToolKind.Authenticator) { AuthenticatorTool.Launch(); return; }
         if (tool == DefaultToolKind.Omni)
             throw new InvalidOperationException("Omni is started by the host's docked monitor controller.");
         string? executable;

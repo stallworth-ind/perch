@@ -8,7 +8,7 @@
 - **Chat**: OpenAI, Claude, and custom compatible providers, multiple conversations with drafts, streaming replies and cancellation, and API keys stored in Windows Credential Manager.
 - **MyTunes**: local folder scanning, track selection, playback, seeking, volume, and saved folder settings.
 - **MyMovies**: native video playback with aspect-preserving black letterboxing, file selection, pause/stop, seeking, volume/mute, and saved position. Expand/Return retains playback; profile restore loads the file paused. Actual format support depends on Windows codecs. Use `--movie-self-test` to check generated local AVI playback and lifecycle behavior.
-- **Panels**: foreground panel clipping for overlapping native applications, selection to bring panels forward, and manual screen refresh. External Open Authenticator remains available with adjustable cropping and minimum-size handling; the native tool avoids relying on external window fitting.
+- **Panels**: foreground panel clipping for overlapping native applications, selection to bring panels forward, and manual screen refresh.
 
 See [README](README.md) for current setup, limitations, and test commands. The screenshots there were captured on Prototype 0.12.6; the historical feature sections below retain their original version numbers.
 
