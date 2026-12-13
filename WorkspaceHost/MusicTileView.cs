@@ -26,7 +26,7 @@ internal sealed class MusicTileView : UserControl, IDisposable
     readonly MusicTile settings;
     readonly MediaPlayer player = new();
     readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    readonly TextBox folder = new() { MinWidth = 40, ToolTip = "Local music folder path" };
+    readonly TextBox folder = new() { MinWidth = 40, ToolTip = "Local music folder path — press Enter to load" };
     readonly TextBox search = new() { MinWidth = 30, ToolTip = "Search songs in the loaded music folder and its subfolders", VerticalContentAlignment = VerticalAlignment.Center };
     Track[] library = Array.Empty<Track>();
     Track? currentTrack;
@@ -54,17 +54,19 @@ internal sealed class MusicTileView : UserControl, IDisposable
         var top = new Grid { Margin = new Thickness(0, 0, 0, 5) };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        var load = Button("Load", "Scan folder and subfolders", async () => await LoadFolder());
-        Grid.SetColumn(load, 1); top.Children.Add(load);
         folder.Text = settings.Folder; top.Children.Add(folder);
         var searchLabel = new TextBlock { Text = "Search", Margin = new Thickness(5, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(searchLabel, 2); top.Children.Add(searchLabel);
-        Grid.SetColumn(search, 3); top.Children.Add(search);
+        Grid.SetColumn(searchLabel, 1); top.Children.Add(searchLabel);
+        Grid.SetColumn(search, 2); top.Children.Add(search);
         System.Windows.Automation.AutomationProperties.SetName(search, "Search loaded music folder");
         search.TextChanged += (_, _) => FilterTracks();
-        folder.KeyDown += async (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) await LoadFolder(); };
+        folder.KeyDown += async (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Enter) return;
+            e.Handled = true;
+            await LoadFolder();
+        };
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         // A background brush never contributes the album's pixel size to layout.
         var playback = new DockPanel();
