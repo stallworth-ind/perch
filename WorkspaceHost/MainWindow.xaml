@@ -34,7 +34,7 @@
                     <MenuItem Header="_Release all" Click="ReleaseAll" />
                 </MenuItem>
                 <MenuItem Header="_View">
-                    <MenuItem x:Name="ApplicationsVisibility" Header="Available _Applications" IsCheckable="True" IsChecked="True" Click="ToggleApplicationsMenu" />
+                    <MenuItem x:Name="ApplicationsVisibility" Header="Available _Applications" InputGestureText="Ctrl+A" IsCheckable="True" IsChecked="True" Click="ToggleApplicationsMenu" />
                     <Separator Style="{StaticResource TileMenuSeparator}" />
                     <MenuItem Header="_Diagnostics">
                         <MenuItem Header="_Instance health" Click="OpenHealthDiagnostics" />
@@ -42,8 +42,11 @@
                     </MenuItem>
                     <MenuItem Header="_Tools">
                         <MenuItem Header="_Web browser" Click="AddBrowserTool" />
-                        <MenuItem Header="_MyTunes" Click="AddMusicTool" />
-                        <MenuItem Header="MyMo_vies" Click="AddMovieTool" />
+                        <MenuItem Header="_Entertainment">
+                            <MenuItem Header="_PIP" Click="AddEntertainmentTool" />
+                            <MenuItem Header="_MyTunes" Click="AddMusicTool" />
+                            <MenuItem Header="MyMo_vies" Click="AddMovieTool" />
+                        </MenuItem>
                         <MenuItem Header="_Chat" Click="AddChatTool" />
                         <MenuItem Header="_Omni dashboard" Click="AddOmniTool" />
                         <MenuItem Header="_Git Bash" Click="AddGitBashTool" />
@@ -72,7 +75,7 @@
             <DockPanel x:Name="ApplicationsBody">
                 <StackPanel DockPanel.Dock="Top">
                     <DockPanel Margin="0,0,0,5">
-                        <Button DockPanel.Dock="Right" Content="&#x2039;" Width="24" Height="24" Margin="0" Padding="0" Click="ToggleApplications" ToolTip="Collapse Available Applications" AutomationProperties.Name="Collapse Available Applications" />
+                        <Button DockPanel.Dock="Right" Content="&#x00D7;" Width="24" Height="24" Margin="0" Padding="0" Click="CloseApplications" ToolTip="Close Available Applications (Ctrl+A to reopen)" AutomationProperties.Name="Close Available Applications" />
                         <TextBlock Text="AVAILABLE APPLICATIONS" FontWeight="SemiBold" Margin="3,3,0,3" />
                     </DockPanel>
                     <TextBox x:Name="Filter" TextChanged="FilterChanged" ToolTip="Filter by title or process" />
@@ -90,7 +93,6 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
-            <Button x:Name="RestoreApplications" Content="&#x203A;" Visibility="Collapsed" VerticalAlignment="Top" Height="28" Margin="0" Padding="0" Click="ToggleApplications" ToolTip="Show Available Applications" AutomationProperties.Name="Show Available Applications" />
             </Grid>
         </Border>
         <Grid>

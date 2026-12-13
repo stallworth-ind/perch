@@ -18,6 +18,17 @@ public partial class App : Application
             try { (MainWindow as WorkspaceHost.MainWindow)?.RestoreAppsBeforeExit(); }
             catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
         };
+        if (e.Args.Contains("--entertainment-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            int result = 0;
+            var host = new MainWindow(false) { ShowInTaskbar = false };
+            string log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-entertainment-self-test.txt");
+            try { host.Show(); host.UpdateLayout(); host.RunEntertainmentSmokeTest(); System.IO.File.WriteAllText(log, "PASS: entertainment tabs, retained views, native PiP visibility and lease retention, desktop restoration, Expand/Return, profile round trip, restore, and release."); }
+            catch (Exception error) { result = 1; System.IO.File.WriteAllText(log, error.ToString()); }
+            finally { host.Close(); }
+            Shutdown(result); return;
+        }
         if (e.Args.Contains("--movie-self-test"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown; RunMovieSelfTest(); return;

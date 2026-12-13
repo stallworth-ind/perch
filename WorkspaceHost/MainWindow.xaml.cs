@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     bool optionalToolsPending;
     bool pauseOptionalTools;
     bool closing;
+    bool confirmingClose;
+    internal Func<bool>? ConfirmClose { get; set; }
     int layoutGeneration;
     bool omniAutoPaused;
     readonly HashSet<OmniDashboardView> openingTerminals = new();
@@ -46,6 +48,7 @@ public partial class MainWindow : Window
         public object? ToolLaunch { get; set; }
         public string StartingToolName { get; set; } = "Git Bash";
         public TeamTimerView? TimerView { get; set; }
+        public EntertainmentView? EntertainmentView { get; set; }
         public MusicTileView? MusicView { get; set; }
         public MovieTileView? MovieView { get; set; }
         public ChatTileView? ChatView { get; set; }
@@ -57,10 +60,11 @@ public partial class MainWindow : Window
         }
     }
 
-    static bool IsOccupied(Cell cell) => cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null || cell.AuthenticatorView != null || cell.MovieView != null;
+    static bool IsOccupied(Cell cell) => cell.EntertainmentView != null || cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null || cell.AuthenticatorView != null || cell.MovieView != null;
     string CellTitle(Cell cell) => cell.ToolLaunch != null ? $"Starting {cell.StartingToolName}..." : cell.Surface.Lease?.Window.IsAuthenticator == true ? "Open Authenticator" : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
         cell.AuthenticatorView != null ? "Perch Authenticator" :
         cell.ChatView != null ? "Chat" :
+        cell.EntertainmentView != null ? "Entertainment" :
         cell.MovieView != null ? cell.MovieView.MovieTitle :
         cell.MusicView != null ? "MyTunes" :
         cell.BrowserView != null ? cell.BrowserView.PageTitle :
@@ -69,6 +73,9 @@ public partial class MainWindow : Window
     sealed record ExpandedPlayer(Window Window, Grid Home, Border Placeholder);
     public MainWindow() : this(true)
     {
+        ConfirmClose = () => MessageBox.Show(this,
+            "Are you sure you want to close Perch?\n\nHosted apps will return to the desktop and built-in playback will stop. Save your profile first to keep your latest changes.",
+            "Close Perch?", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
     internal MainWindow(bool allowOptionalTools)
@@ -90,6 +97,13 @@ public partial class MainWindow : Window
         Closed += (_, _) => dockSyncTimer.Stop();
         PreviewKeyDown += (_, e) =>
         {
+            if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && ApplicationsSidebar.Visibility != Visibility.Visible)
+            {
+                SetApplicationsVisible(true);
+                Filter.Focus();
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape && expandedCells.Count > 0)
             {
                 Guard(ReturnAllPlayers);
@@ -117,15 +131,11 @@ public partial class MainWindow : Window
         FilterChanged(this, null!);
     }
 
-    void ToggleApplications(object sender, RoutedEventArgs e) => SetApplicationsVisible(ApplicationsBody.Visibility != Visibility.Visible);
+    void CloseApplications(object sender, RoutedEventArgs e) => SetApplicationsVisible(false);
     void ToggleApplicationsMenu(object sender, RoutedEventArgs e) => SetApplicationsVisible(ApplicationsVisibility.IsChecked);
     void SetApplicationsVisible(bool visible)
     {
-        ApplicationsBody.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        RestoreApplications.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
-        ApplicationsSidebar.Width = visible ? 255 : 28;
-        ApplicationsSidebar.Padding = new Thickness(visible ? 8 : 0);
-        ApplicationsSidebar.Margin = new Thickness(0, 0, visible ? 10 : 6, 0);
+        ApplicationsSidebar.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         ApplicationsVisibility.IsChecked = visible;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ResizeDockedWindows));
     }
@@ -304,6 +314,15 @@ public partial class MainWindow : Window
             cell.Surface.Release();
             ReturnPlayer(cell);
         }
+        if (cell.EntertainmentView != null)
+        {
+            cell.EntertainmentView.Dispose();
+            var parent = (Grid)cell.EntertainmentView.Parent;
+            parent.Children.Remove(cell.EntertainmentView);
+            parent.RowDefinitions.Clear();
+            Grid.SetRow(cell.Surface, 0);
+            cell.EntertainmentView = null;
+        }
         if (cell.OmniView != null)
         {
             omniAutoPaused = true;
@@ -359,6 +378,7 @@ public partial class MainWindow : Window
             cell.Panel.Timers.Remove(cell.Index);
             cell.Panel.Browsers.Remove(cell.Index);
             cell.Panel.Music.Remove(cell.Index);
+            cell.Panel.Entertainment.Remove(cell.Index);
             cell.Panel.Movies.Remove(cell.Index);
             cell.Panel.Chats.Remove(cell.Index);
             cell.Panel.Authenticators.Remove(cell.Index);
@@ -390,6 +410,7 @@ public partial class MainWindow : Window
     void UpdateLabel(Cell cell)
     {
         cell.Label.Text = $"{cell.Index + 1:00}  " + (IsOccupied(cell) ? CellTitle(cell) :
+            cell.Panel.Entertainment.ContainsKey(cell.Index) ? "Entertainment - saved" :
             cell.Panel.Movies.ContainsKey(cell.Index) ? "MyMovies - saved" :
             cell.Panel.Authenticators.ContainsKey(cell.Index) ? "Perch Authenticator - saved" :
             cell.Panel.Chats.ContainsKey(cell.Index) ? "Chat - saved" :
@@ -582,10 +603,8 @@ public partial class MainWindow : Window
         options.Items.Add(timerAction);
         var browserAction = new MenuItem { Header = "Add _web browser", ToolTip = "Browse directly in this tile, with page scrolling and zoom." };
         options.Items.Add(browserAction);
-        var musicAction = new MenuItem { Header = "Add _MyTunes" };
-        options.Items.Add(musicAction);
-        var movieAction = new MenuItem { Header = "Add MyMo_vies" };
-        options.Items.Add(movieAction);
+        var entertainmentAction = new MenuItem { Header = "Add _Entertainment (PIP / MyTunes / MyMovies)" };
+        options.Items.Add(entertainmentAction);
         var chatAction = new MenuItem { Header = "Add _chat" };
         options.Items.Add(chatAction);
         var omniAction = new MenuItem { Header = "Launch _Omni dashboard" };
@@ -660,8 +679,7 @@ public partial class MainWindow : Window
             assignment.AuthenticatorCodesOnly = codesAction.IsChecked; ApplyAuthenticatorView(cell);
         });
         cropAction.Click += (_, _) => Guard(() => ConfigureAuthenticatorView(cell));
-        movieAction.Click += (_, _) => Guard(() => AddMovie(cell));
-        musicAction.Click += (_, _) => Guard(() => AddMusic(cell));
+        entertainmentAction.Click += (_, _) => Guard(() => AddEntertainment(cell));
         browserAction.Click += (_, _) => Guard(() =>
         {
             if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for the browser.");
@@ -681,6 +699,7 @@ public partial class MainWindow : Window
         surface.PlacementFailed += _ => Status.Text = $"{label.Text}: app movement interrupted; restoring its position. Drag the Perch panel's title bar to move it.";
         cells.Add(cell);
         UpdateLabel(cell);
+        if (panel.Entertainment.ContainsKey(i)) AttachEntertainment(cell);
         if (panel.Timers.ContainsKey(i)) AttachTimer(cell);
         if (panel.Browsers.ContainsKey(i)) AttachBrowser(cell);
         if (panel.Music.ContainsKey(i)) AttachMusic(cell);
@@ -689,10 +708,9 @@ public partial class MainWindow : Window
         if (panel.Authenticators.ContainsKey(i)) AttachNativeAuthenticator(cell);
         options.Opened += (_, _) =>
         {
-            release.IsEnabled = IsOccupied(cell) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
+            release.IsEnabled = IsOccupied(cell) || cell.Panel.Entertainment.ContainsKey(cell.Index) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
             browserAction.IsEnabled = !IsOccupied(cell);
-            musicAction.IsEnabled = !IsOccupied(cell);
-            movieAction.IsEnabled = !IsOccupied(cell);
+            entertainmentAction.IsEnabled = !IsOccupied(cell);
             chatAction.IsEnabled = !IsOccupied(cell);
             omniAction.IsEnabled = !IsOccupied(cell);
             gitAction.IsEnabled = !IsOccupied(cell);
@@ -706,7 +724,7 @@ public partial class MainWindow : Window
             assign.IsEnabled = WindowList.SelectedItem is WindowInfo;
             expand.ToolTip = expand.IsEnabled ? "Open this tile in its own resizable panel." : "Assign an app or add a tool to this tile first.";
             assign.ToolTip = assign.IsEnabled ? "Assign the selected sidebar application to this tile." : "Select an application in the sidebar first.";
-            release.ToolTip = cell.MovieView != null ? "Stop playback and remove MyMovies from the tile." : cell.AuthenticatorView != null ? "Remove this authenticator tile. The encrypted vault and accounts are retained." : cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
+            release.ToolTip = cell.EntertainmentView != null ? "Return PIP to the desktop, stop media playback, and remove Entertainment." : cell.MovieView != null ? "Stop playback and remove MyMovies from the tile." : cell.AuthenticatorView != null ? "Remove this authenticator tile. The encrypted vault and accounts are retained." : cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
                 release.IsEnabled ? "Return the app to the desktop and clear this assignment." : "No app is assigned to this tile.";
         };
         expand.Click += (_, _) => Guard(() => TogglePlayer(cell));
@@ -1077,7 +1095,7 @@ public partial class MainWindow : Window
         UpdateLabel(cell);
     }
 
-    void AddMovieTool(object sender, RoutedEventArgs e) => Guard(() => AddMovie(EmptyToolCell()));
+    void AddMovieTool(object sender, RoutedEventArgs e) => Guard(() => OpenEntertainment(2));
 
     void AddMovie(Cell cell)
     {
@@ -1100,7 +1118,7 @@ public partial class MainWindow : Window
         UpdateLabel(cell);
     }
 
-    void AddMusicTool(object sender, RoutedEventArgs e) => Guard(() => AddMusic(EmptyToolCell()));
+    void AddMusicTool(object sender, RoutedEventArgs e) => Guard(() => OpenEntertainment(1));
 
     void AddMusic(Cell cell)
     {
@@ -1189,6 +1207,20 @@ public partial class MainWindow : Window
 
     void Attach(Cell cell, WindowInfo window)
     {
+        if (cell.EntertainmentView != null)
+        {
+            if (!window.IsPictureInPicture) throw new InvalidOperationException("Assign a browser Picture-in-Picture window to Entertainment.");
+            var previous = cells.FirstOrDefault(c => c != cell && c.Surface.Lease?.Window.Handle == window.Handle);
+            if (previous != null) Release(previous, true);
+            cell.EntertainmentView.Select(0);
+            cell.Surface.Visibility = Visibility.Visible;
+            cell.Surface.UpdateLayout();
+            cell.Surface.Attach(window);
+            cell.Panel.Entertainment[cell.Index].PictureInPicture = new Assignment { ProcessName = window.ProcessName, Title = window.Title };
+            cell.EntertainmentView.RefreshPane();
+            FilterChanged(this, null!);
+            return;
+        }
         foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
             if (view.Terminal.Window?.Handle == window.Handle) view.Terminal.Release();
         var other = cells.FirstOrDefault(c => c.Surface.Lease?.Window.Handle == window.Handle);
@@ -1450,6 +1482,7 @@ public partial class MainWindow : Window
         foreach (int key in panel.Authenticators.Keys.Where(k => k >= capacity).ToList()) panel.Authenticators.Remove(key);
         foreach (int key in panel.Chats.Keys.Where(k => k >= capacity).ToList()) panel.Chats.Remove(key);
         foreach (int key in panel.Movies.Keys.Where(k => k >= capacity).ToList()) panel.Movies.Remove(key);
+        foreach (int key in panel.Entertainment.Keys.Where(k => k >= capacity).ToList()) panel.Entertainment.Remove(key);
         foreach (int key in panel.Music.Keys.Where(k => k >= capacity).ToList()) panel.Music.Remove(key);
         foreach (int key in panel.Browsers.Keys.Where(k => k >= capacity).ToList()) panel.Browsers.Remove(key);
         while (layout.Grid.RowDefinitions.Count > rows) layout.Grid.RowDefinitions.RemoveAt(layout.Grid.RowDefinitions.Count - 1);
@@ -1656,6 +1689,17 @@ public partial class MainWindow : Window
         {
             if (closing || profile != restoringProfile) return;
             if (!cells.Contains(c)) continue;
+            if (!IsOccupied(c) && c.Panel.Entertainment.ContainsKey(c.Index)) AttachEntertainment(c);
+            if (c.EntertainmentView != null && c.Surface.Lease == null && c.Panel.Entertainment[c.Index].PictureInPicture is { } pip)
+            {
+                var match = windows.FirstOrDefault(w => w.IsPictureInPicture && w.ProcessName == pip.ProcessName && w.Title == pip.Title && !HostedWindows().Any(h => h.Handle == w.Handle));
+                if (match != null)
+                {
+                    int selectedTab = c.Panel.Entertainment[c.Index].SelectedTab;
+                    Attach(c, match);
+                    c.EntertainmentView.Select(selectedTab);
+                }
+            }
             if (!IsOccupied(c) && c.Panel.Authenticators.ContainsKey(c.Index)) AttachNativeAuthenticator(c);
             if (!IsOccupied(c) && c.Panel.Chats.ContainsKey(c.Index)) AttachChat(c);
             if (!IsOccupied(c) && c.Panel.Movies.ContainsKey(c.Index)) AttachMovie(c);
@@ -2713,6 +2757,16 @@ public partial class MainWindow : Window
 
     void OnClosing(object? s, CancelEventArgs e)
     {
+        if (confirmingClose) { e.Cancel = true; return; }
+        if (!closing && ConfirmClose != null)
+        {
+            confirmingClose = true;
+            try
+            {
+                if (!ConfirmClose()) { e.Cancel = true; return; }
+            }
+            finally { confirmingClose = false; }
+        }
         try
         {
             RestoreAppsBeforeExit();

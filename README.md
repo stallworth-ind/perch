@@ -57,6 +57,8 @@ On Windows x64, install Visual Studio 2022 Build Tools with **Desktop developmen
 
 The launcher builds Omni and the WPF app before opening Perch. Release docked apps and close any running Perch/WorkspaceHost before rebuilding its executable. `launch-workspace.cmd` remains available as a compatibility launcher.
 
+Closing Perch through the window's **X**, **Alt+F4**, or **File > Exit** asks for confirmation. **No** is the default and keeps the workspace running. **Yes** releases hosted apps and stops built-in playback. Save your profile before exiting to retain your latest layout and tool settings.
+
 Omni's **Terminal** tab hosts Git Bash alongside **Processes** and **Network / ads**. With both optional tools enabled, Git Bash docks inside Omni instead of using its own Tools tile. Switching tabs preserves the shell session. **Release** returns the shell to the desktop without closing it; **Open Git Bash** docks it again. Manual tile assignments are preserved.
 
 ## Picture-in-Picture resizing
@@ -148,6 +150,10 @@ Use **Expand** from the tile menu, or double-click its title, for a larger brows
 The browser uses Microsoft WebView2 and requires Windows 10 version 1809 or newer and the Edge WebView2 Runtime. A missing-runtime message appears in the tile; install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and retry Reload. Hosted Firefox still supports Expand as before.
 
 ## MyMovies
+
+Choose **View > Tools > Entertainment** for one tile with **PIP**, **MyTunes**, and **MyMovies** tabs, in that order. Each tab retains its view while you switch. Open browser Picture-in-Picture first, then drag that window into the Entertainment tile or use its Assign action. Release returns PIP to the desktop and stops built-in media. Profiles save the selected tab and music/movie settings; Restore assignments can reconnect an available saved PIP window. Existing standalone media tiles remain supported. Use **tile menu > Add Entertainment** to place another shared tile.
+
+Run `WorkspaceHost.exe --entertainment-self-test` to check tab retention, native PIP visibility, Expand/Return, profile settings, restore, and release with an isolated fixture.
 
 Choose **View > Tools > MyMovies**, or **tile menu > Add MyMovies** on an empty tile. Click **Open…** to choose a local video; an explicitly opened file starts playing. Video stays inside the tile on a black background, with its aspect ratio preserved. There is no external player window to dock.
 

@@ -34,6 +34,7 @@ public sealed class PanelProfile
     public Dictionary<int, MovieTile> Movies { get; set; } = new();
     public Dictionary<int, MusicTile> Music { get; set; } = new();
     public Dictionary<int, BrowserTile> Browsers { get; set; } = new();
+    public Dictionary<int, EntertainmentTile> Entertainment { get; set; } = new();
 }
 
 public sealed class Profile
@@ -63,6 +64,18 @@ public sealed class Profile
             throw new InvalidDataException("A profile needs a name and 0-6 panels.");
         foreach (var p in Panels)
         {
+            if (p == null || p.Assignments == null || p.Timers == null || p.Browsers == null || p.Music == null || p.Movies == null || p.Chats == null || p.Authenticators == null)
+                throw new InvalidDataException("Invalid panel settings.");
+            if (p.Entertainment == null || p.Entertainment.Any(e => e.Key < 0 || e.Key >= p.Columns * p.Rows || e.Value == null ||
+                p.Assignments.ContainsKey(e.Key) || p.Timers.ContainsKey(e.Key) || p.Browsers.ContainsKey(e.Key) ||
+                p.Music.ContainsKey(e.Key) || p.Movies.ContainsKey(e.Key) || p.Chats.ContainsKey(e.Key) || p.Authenticators.ContainsKey(e.Key)))
+                throw new InvalidDataException("Invalid or overlapping entertainment tile.");
+            foreach (var entertainment in p.Entertainment.Values)
+            {
+                if (entertainment.SelectedTab is < 0 or > 2 || entertainment.Music == null || entertainment.Movie == null)
+                    throw new InvalidDataException("Invalid entertainment settings.");
+                entertainment.Music.Validate(); entertainment.Movie.Validate();
+            }
             if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash or DefaultToolKind.Authenticator)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
                 throw new InvalidDataException("Invalid panel dimensions or window assignment.");
             if (p.Assignments.Values.Any(a => a.AuthenticatorCropTop is < 0 or > 400 || a.AuthenticatorCropLeft is < 0 or > 600))

@@ -33,7 +33,7 @@ Browser Picture-in-Picture retains its original top-level native hierarchy and s
 
 ## Collapsible application list (Prototype 0.12.4)
 
-Click the arrow beside **Available Applications** to collapse the sidebar into a narrow rail and reclaim workspace space. Click the rail arrow to reopen it, or toggle **View > Available Applications**. The filter and selected application are retained. Assigned applications stay attached and resize with the workspace. Visibility is temporary for the current host session.
+Click **×** beside **Available Applications** to close the sidebar and reclaim its full width, with no collapsed rail. Press **Ctrl+A** in Perch to reopen it, or toggle **View > Available Applications**. When the sidebar is already open, Ctrl+A retains its normal select-all behavior. The filter and selected application are retained. Assigned applications stay attached and resize with the workspace. Visibility is temporary for the current host session.
 
 ## Clean popouts (Prototype 0.12.3)
 
