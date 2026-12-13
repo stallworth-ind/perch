@@ -4,7 +4,17 @@ Perch is a Windows desktop workspace that organizes running apps into a customiz
 
 **Status: prototype (0.13.0). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
 
-Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted vault and backups, configurable chat providers and conversations, MyTunes, the local music player, and panel-overlap and native-window fitting improvements. The external Open Authenticator tool remains available. The in-app example screenshots below were captured with Prototype 0.12.6; a desktop example also shows the apps after exiting Perch.
+Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted vault and backups, configurable chat providers and conversations, MyTunes, the local music player, and panel-overlap and native-window fitting improvements. The external Open Authenticator tool remains available.
+
+## Prototype 0.13.0 showcase
+
+![Perch Prototype 0.13.0 with six Football Head Coach games in a three-column, two-row Players panel, MyTunes playing in Entertainment, and Git Bash in Omni's Terminal tab](docs/images/perch-prototype-0.13.0-football.png)
+
+Six Football Head Coach games running in BlueStacks across the Players panel, with MyTunes playing in the Entertainment panel and Git Bash open in Omni's Terminal tab below. The Available Applications sidebar is collapsed to give the workspace more room.
+
+## Earlier prototype examples
+
+The in-app examples below were captured with Prototype 0.12.6; a desktop example also shows the apps after exiting Perch.
 
 ![Perch prototype with six BlueStacks instances in the Players panel, plus video Picture-in-Picture, Omni's Git Bash terminal, and MyTunes, the local music player](docs/images/perch-prototype-workspace.png)
 
