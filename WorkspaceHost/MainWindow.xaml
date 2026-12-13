@@ -37,7 +37,7 @@
                 </MenuItem>
                 <MenuItem Header="_View" x:Name="ViewMenu" ToolTip="View (Ctrl+V)">
                     <MenuItem.HeaderTemplate><DataTemplate><TextBlock><Run Text="V" TextDecorations="Underline" /><Run Text="iew" /></TextBlock></DataTemplate></MenuItem.HeaderTemplate>
-                    <MenuItem x:Name="ApplicationsVisibility" Header="Available _Applications" InputGestureText="Ctrl+A" IsCheckable="True" IsChecked="True" Click="ToggleApplicationsMenu" />
+                    <MenuItem x:Name="ApplicationsVisibility" Header="Available _Applications" InputGestureText="Ctrl+Shift+A" IsCheckable="True" IsChecked="True" Click="ToggleApplicationsMenu" />
                     <Separator Style="{StaticResource TileMenuSeparator}" />
                     <MenuItem Header="_Diagnostics">
                         <MenuItem Header="_Instance health" Click="OpenHealthDiagnostics" />
@@ -78,7 +78,7 @@
             <DockPanel x:Name="ApplicationsBody">
                 <StackPanel DockPanel.Dock="Top">
                     <DockPanel Margin="0,0,0,5">
-                        <Button DockPanel.Dock="Right" Content="&#x00D7;" Width="24" Height="24" Margin="0" Padding="0" Click="CloseApplications" ToolTip="Close Available Applications (Ctrl+A to reopen)" AutomationProperties.Name="Close Available Applications" />
+                        <Button DockPanel.Dock="Right" Content="&#x00D7;" Width="24" Height="24" Margin="0" Padding="0" Click="CloseApplications" ToolTip="Close Available Applications (Ctrl+Shift+A to reopen)" AutomationProperties.Name="Close Available Applications" />
                         <TextBlock Text="AVAILABLE APPLICATIONS" FontWeight="SemiBold" Margin="3,3,0,3" />
                     </DockPanel>
                     <TextBox x:Name="Filter" TextChanged="FilterChanged" ToolTip="Filter by title or process" />

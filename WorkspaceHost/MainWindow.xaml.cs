@@ -117,7 +117,7 @@ public partial class MainWindow : Window
         };
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && ApplicationsSidebar.Visibility != Visibility.Visible)
+            if (e.Key == Key.A && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && ApplicationsSidebar.Visibility != Visibility.Visible)
             {
                 SetApplicationsVisible(true);
                 Filter.Focus();
