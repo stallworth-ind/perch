@@ -5,7 +5,8 @@
             <TextBlock Text="PROTOTYPE 0.13.1" DockPanel.Dock="Right" Foreground="#7FA8DE" FontSize="10" Margin="12,0,3,0" />
             <TextBlock x:Name="ActiveProfile" DockPanel.Dock="Right" Foreground="#A9BED8" Margin="15,0,8,0" TextTrimming="CharacterEllipsis" MaxWidth="350" />
             <Menu Background="Transparent" Foreground="#E8EEF7">
-                <MenuItem Header="_File" x:Name="FileMenu">
+                <MenuItem Header="_File" x:Name="FileMenu" ToolTip="File (Ctrl+F)">
+                    <MenuItem.HeaderTemplate><DataTemplate><TextBlock><Run Text="F" TextDecorations="Underline" /><Run Text="ile" /></TextBlock></DataTemplate></MenuItem.HeaderTemplate>
                     <MenuItem Header="_Profiles" x:Name="ProfilesMenu">
                         <MenuItem Header="_Open..." Click="OpenProfile" />
                         <MenuItem Header="_Save" Click="SaveProfile" />
@@ -17,7 +18,8 @@
                     <Separator Style="{StaticResource TileMenuSeparator}" />
                     <MenuItem Header="E_xit" Click="ExitApp" />
                 </MenuItem>
-                <MenuItem Header="_Layout">
+                <MenuItem Header="_Layout" x:Name="LayoutMenu" ToolTip="Layout (Ctrl+L)">
+                    <MenuItem.HeaderTemplate><DataTemplate><TextBlock><Run Text="L" TextDecorations="Underline" /><Run Text="ayout" /></TextBlock></DataTemplate></MenuItem.HeaderTemplate>
                     <MenuItem Header="_New / close layout" Click="NewLayout" />
                     <MenuItem Header="_Panels">
                         <MenuItem Header="_Configure panels..." Click="ConfigurePanels" />
@@ -33,7 +35,8 @@
                     <MenuItem Header="_Refresh panel screens" Click="RefreshPanelsClick" />
                     <MenuItem Header="_Release all" Click="ReleaseAll" />
                 </MenuItem>
-                <MenuItem Header="_View">
+                <MenuItem Header="_View" x:Name="ViewMenu" ToolTip="View (Ctrl+V)">
+                    <MenuItem.HeaderTemplate><DataTemplate><TextBlock><Run Text="V" TextDecorations="Underline" /><Run Text="iew" /></TextBlock></DataTemplate></MenuItem.HeaderTemplate>
                     <MenuItem x:Name="ApplicationsVisibility" Header="Available _Applications" InputGestureText="Ctrl+A" IsCheckable="True" IsChecked="True" Click="ToggleApplicationsMenu" />
                     <Separator Style="{StaticResource TileMenuSeparator}" />
                     <MenuItem Header="_Diagnostics">

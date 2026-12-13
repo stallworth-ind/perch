@@ -68,6 +68,8 @@ Current tools include a WebView2 browser, MyMovies for video, MyTunes for music,
 
 ## What to expect on first launch
 
+Use **Ctrl+F**, **Ctrl+L**, and **Ctrl+V** to open the **File**, **Layout**, and **View** menus. Their initial letters are underlined. Focused editors and embedded tools retain shortcuts they handle, such as paste or the browser's address-bar shortcut.
+
 Perch opens with an **empty workspace** and an **Available Applications** sidebar listing running windows. The profile is shown as **Untitled workspace** until you save one.
 
 1. Click **Add layout panel** in the center of the workspace.

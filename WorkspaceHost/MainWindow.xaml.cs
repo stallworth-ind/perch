@@ -95,6 +95,24 @@ public partial class MainWindow : Window
         Loaded += (_, _) => dockSyncTimer.Start();
         Loaded += (_, _) => QueueOptionalTools();
         Closed += (_, _) => dockSyncTimer.Stop();
+        KeyDown += (_, e) =>
+        {
+            // Let focused editors and embedded tools handle their own shortcuts first.
+            if (Keyboard.Modifiers != ModifierKeys.Control) return;
+            MenuItem? menu = e.Key switch
+            {
+                Key.F => FileMenu,
+                Key.L => LayoutMenu,
+                Key.V => ViewMenu,
+                _ => null
+            };
+            if (menu == null) return;
+            foreach (var other in new[] { FileMenu, LayoutMenu, ViewMenu })
+                if (other != menu) other.IsSubmenuOpen = false;
+            menu.Focus();
+            menu.IsSubmenuOpen = true;
+            e.Handled = true;
+        };
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && ApplicationsSidebar.Visibility != Visibility.Visible)
