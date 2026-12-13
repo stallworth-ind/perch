@@ -34,6 +34,17 @@ Panels can be moved, resized, expanded, and saved as a profile. The Available Ap
 
 Current tools include a WebView2 browser, MyMovies for video, MyTunes for music, countdown timers, a native authenticator, and a text chat tile with OpenAI, Claude, and custom compatible API connections.
 
+## What to expect on first launch
+
+Perch opens with an **empty workspace** and an **Available Applications** sidebar listing running windows. The profile is shown as **Untitled workspace** until you save one.
+
+1. Click **Add layout panel** in the center of the workspace.
+2. Drag the panel's title to position it; drag its lower-right corner to resize it.
+3. Drag an application from the sidebar onto an empty cell, or select it and use the tile's **⋯ > Assign** action. Use **Refresh applications** to update the list of running windows.
+4. Save your layout as a profile through **File > Profiles**.
+
+Right-click a tile's title for more options. Closing Perch releases its hosted external applications so they can continue running on the desktop.
+
 ## Layout panels
 
 Perch starts with an empty workspace. Click **Add layout panel**, or use **Layout > Panels > Add panel**. Drag a panel's title to position it anywhere in the workspace; drag its lower-right grip to resize. Panels can overlap; dragging a title brings that panel to the front.
