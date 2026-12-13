@@ -572,6 +572,7 @@ public partial class MainWindow : Window
         for (int r = 0; r < panel.Rows; r++) grid.RowDefinitions.Add(new RowDefinition());
         for (int c = 0; c < panel.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition());
         for (int i = 0; i < panel.Rows * panel.Columns; i++) CreateCell(panel, i, grid);
+        ConfigureDividers(panel);
         var resize = new System.Windows.Controls.Primitives.Thumb { Width = 18, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.SizeNWSE, ToolTip = "Drag to resize panel" };
         Grid.SetRow(resize, 2); shell.Children.Add(resize);
         resize.DragStarted += (_, _) => SelectPanel(panel);
@@ -1485,6 +1486,7 @@ public partial class MainWindow : Window
         }
         panel.Columns = columns;
         panel.Rows = rows;
+        panel.ColumnProportions.Clear(); panel.RowProportions.Clear();
         foreach (int key in panel.Assignments.Keys.Where(k => k >= capacity).ToList()) panel.Assignments.Remove(key);
         foreach (int key in panel.Timers.Keys.Where(k => k >= capacity).ToList()) panel.Timers.Remove(key);
         foreach (int key in panel.Authenticators.Keys.Where(k => k >= capacity).ToList()) panel.Authenticators.Remove(key);
@@ -1507,6 +1509,7 @@ public partial class MainWindow : Window
             Grid.SetColumn(tile, index % columns);
         }
         cells.Sort((a, b) => a.Panel == b.Panel ? a.Index.CompareTo(b.Index) : profile.Panels.IndexOf(a.Panel).CompareTo(profile.Panels.IndexOf(b.Panel)));
+        ConfigureDividers(panel);
         layout.Title.Text = $"{panel.Name}  /  {columns} columns \u00d7 {rows} rows";
         UpdateLayout();
         ResizeDockedWindows();
@@ -1642,20 +1645,25 @@ public partial class MainWindow : Window
         body.Children.Add(new TextBlock { Text = "Panel name" }); body.Children.Add(name);
         var columns = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
         var rows = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
+        var dividers = new CheckBox { Content = "Enable resize dividers", IsChecked = false, Margin = new Thickness(3, 8, 3, 3) };
         foreach (var pair in new[] { ("Panel", choose), ("Columns", columns), ("Rows", rows) })
         { body.Children.Add(new TextBlock { Text = pair.Item1 }); body.Children.Add(pair.Item2); }
+        body.Children.Add(dividers);
         choose.SelectionChanged += (_, _) => { int i = choose.SelectedIndex; if (i < 0) return;
-            name.Text = profile.Panels[i].Name; PanelChoice.SelectedIndex = i; columns.SelectedItem = profile.Panels[i].Columns; rows.SelectedItem = profile.Panels[i].Rows; };
+            name.Text = profile.Panels[i].Name; PanelChoice.SelectedIndex = i; columns.SelectedItem = profile.Panels[i].Columns; rows.SelectedItem = profile.Panels[i].Rows;
+            dividers.IsChecked = profile.Panels[i].EnableResizeDividers; };
         choose.SelectedIndex = Math.Max(0, PanelChoice.SelectedIndex);
         var dialog = OptionsDialog("Configure panels", body);
         var apply = new Button { Content = "Apply grid", IsDefault = true };
         apply.Click += (_, _) => { if (string.IsNullOrWhiteSpace(name.Text) || choose.SelectedIndex < 0) return;
             var panel = profile.Panels[choose.SelectedIndex];
             panel.Name = name.Text.Trim();
+            panel.EnableResizeDividers = dividers.IsChecked == true;
             PanelChoice.ItemsSource = profile.Panels.Select(p => p.Name).ToList();
             PanelChoice.SelectedIndex = choose.SelectedIndex;
             ColumnsChoice.SelectedItem = columns.SelectedItem; RowsChoice.SelectedItem = rows.SelectedItem;
             ApplyGrid(this, new RoutedEventArgs());
+            ConfigureDividers(panel); UpdateLayout(); ResizeDockedWindows();
             panelLayouts[panel].Title.Text = $"{panel.Name}  /  {panel.Columns} columns x {panel.Rows} rows";
             foreach (var cell in cells.Where(c => c.Panel == panel)) UpdateLabel(cell);
             int selected = choose.SelectedIndex; choose.ItemsSource = profile.Panels.Select(p => p.Name).ToList(); choose.SelectedIndex = selected;

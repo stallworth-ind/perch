@@ -18,6 +18,9 @@ public sealed class PanelProfile
     public string Name { get; set; } = "Panel";
     public int Columns { get; set; } = 2;
     public int Rows { get; set; } = 3;
+    public bool EnableResizeDividers { get; set; }
+    public List<double> ColumnProportions { get; set; } = new();
+    public List<double> RowProportions { get; set; } = new();
     public double Weight { get; set; } = 2;
     // Fractions of the available workspace; null X imports an older column layout.
     public double? X { get; set; }
@@ -62,6 +65,11 @@ public sealed class Profile
             throw new InvalidDataException("A profile needs a name and 0-6 panels.");
         foreach (var p in Panels)
         {
+            if (p != null && (p.ColumnProportions == null || p.RowProportions == null ||
+                (p.ColumnProportions.Count != 0 && p.ColumnProportions.Count != p.Columns) ||
+                (p.RowProportions.Count != 0 && p.RowProportions.Count != p.Rows) ||
+                p.ColumnProportions.Concat(p.RowProportions).Any(v => !double.IsFinite(v) || v < 0.001 || v > 1000)))
+                throw new InvalidDataException("Invalid panel divider proportions.");
             if (p == null || p.Assignments == null || p.Timers == null || p.Browsers == null || p.Music == null || p.Movies == null || p.Chats == null || p.Authenticators == null)
                 throw new InvalidDataException("Invalid panel settings.");
             // Legacy external-tool marker: retain the window as an ordinary assignment.

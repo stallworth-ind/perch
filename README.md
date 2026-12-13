@@ -81,6 +81,8 @@ Right-click a tile's title for more options. Closing Perch releases its hosted e
 
 ## Layout panels
 
+New panels default to **1 column × 1 row**. In **Configure**, **Enable resize dividers** starts unchecked. Enable it and apply to drag the boundaries between columns or rows, giving tools different amounts of space inside the same panel. Column dividers affect every row; row dividers affect every column. Dividers preserve hosted apps and Expand/Return state, and profile saves retain the option and proportions. Turning the option off gives equal cells; changing the number of rows or columns resets their proportions. A 1×1 panel has no internal divider.
+
 Perch starts with an empty workspace. Click **Add layout panel**, or use **Layout > Panels > Add panel**. Drag a panel's title to position it anywhere in the workspace; drag its lower-right grip to resize. Panels can overlap; dragging a title brings that panel to the front.
 
 Use **Configure** on a panel to edit its name, columns, and rows. Use **X** to close that panel and release its apps to the desktop. Other panels keep their apps, timers, and popouts. You can close the last panel. **Layout > New / close layout** releases all hosted apps and starts a fresh empty layout; save the current profile first if you want to keep it.
