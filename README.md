@@ -30,6 +30,10 @@ The same workspace with **MyMovies** selected in Entertainment, showing a local 
 
 The **MyTunes** tab with the updated single-song selector in the title area, leaving the dial, seek bar, and volume controls fully visible. Together with the PIP screenshot above, these show all three Entertainment tabs. Both tab screenshots display the Prototype 0.13.0 title; the selector fix is recorded in the 0.13.1 notes.
 
+![Perch Prototype 0.13.0 with six BlueStacks instances, Picture-in-Picture video, Omni's assigned-process diagnostics, and the Perch Authenticator vault setup panel](docs/images/perch-prototype-0.13.0-omni-authenticator.png)
+
+Omni's **Processes** tab filtered to assigned applications, showing RAM, commit, CPU, and health alongside the games and Picture-in-Picture video. A separate panel shows Perch Authenticator's initial vault setup with empty passphrase fields. Captured with Prototype 0.13.0.
+
 ## Earlier prototype examples
 
 The in-app examples below were captured with Prototype 0.12.6; a desktop example also shows the apps after exiting Perch.
