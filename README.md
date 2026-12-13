@@ -17,6 +17,10 @@ Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted v
 
 Six Football Head Coach games running in BlueStacks across the Players panel, with MyTunes playing in the Entertainment panel and Git Bash open in Omni's Terminal tab below. The Available Applications sidebar is collapsed to give the workspace more room.
 
+![Perch Prototype 0.13.0 with six BlueStacks instances showing Football Head Coach training and an in-game ad, Picture-in-Picture video in Entertainment, Omni's Git Bash terminal, and the Available Applications sidebar](docs/images/perch-prototype-0.13.0-training-pip.png)
+
+A training-session layout with six BlueStacks instances, including an in-game ad in one tile, plus Picture-in-Picture video in Entertainment and Git Bash in Omni. The Available Applications sidebar is open for assigning more windows. This screenshot was captured with Prototype 0.13.0.
+
 ## Earlier prototype examples
 
 The in-app examples below were captured with Prototype 0.12.6; a desktop example also shows the apps after exiting Perch.
