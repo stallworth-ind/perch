@@ -188,7 +188,7 @@ Run `WorkspaceHost.exe --movie-self-test` to check actual playback of a generate
 
 ## MyTunes
 
-Choose **View > Tools > MyTunes** or **tile menu > Add MyTunes**. Paste a local folder path and click **Load** (or press Enter) to scan it and its subfolders. Click the music-note button to show the track list and select a track, or press Play to start the first track. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
+Choose **View > Tools > MyTunes** or **tile menu > Add MyTunes**. Paste a local folder path and click **Load** (or press Enter) to scan it and its subfolders. Click the music-note button to open a track dropdown and select a song, or press Play to start the first track. The selector shows one song in the title area, keeping the dial and playback controls visible. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
 
 The player uses the timer's dark background and cyan ring. Expand/Return keeps playback in the same tile. Save the profile to retain the folder and volume; reopening scans the folder without starting playback. Release stops playback and removes the player. MP3, WAV, WMA, M4A, AAC, and FLAC files are listed; playback support depends on installed Windows codecs. Files are ordered by path, and playback stops after the last track.
 

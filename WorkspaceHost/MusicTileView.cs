@@ -27,7 +27,7 @@ internal sealed class MusicTileView : UserControl, IDisposable
     readonly TextBlock title = new() { Text = "Choose your music", FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center };
     readonly TextBlock status = new() { Text = "READY", Foreground = new SolidColorBrush(Color.FromRgb(99, 197, 218)), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 10 };
     readonly TextBlock time = new() { Text = "0:00 / 0:00", HorizontalAlignment = HorizontalAlignment.Center };
-    readonly ListBox tracks = new() { DisplayMemberPath = "Name", MaxHeight = 180, Visibility = Visibility.Collapsed };
+    readonly ComboBox tracks = new() { DisplayMemberPath = "Name", Height = 24, MaxDropDownHeight = 180, Visibility = Visibility.Collapsed, ToolTip = "Choose a track" };
     readonly Slider seek = new() { Minimum = 0, Maximum = 1, ToolTip = "Seek" };
     readonly Button play;
     bool playing, updating, disposed;
@@ -55,7 +55,10 @@ internal sealed class MusicTileView : UserControl, IDisposable
         row.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4) }); row.Children.Add(volume);
         bottom.Children.Add(row); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var body = new StackPanel(); body.Children.Add(title); body.Children.Add(status);
+        var body = new StackPanel();
+        var trackHeader = new Grid { Height = 24 };
+        trackHeader.Children.Add(title); trackHeader.Children.Add(tracks);
+        body.Children.Add(trackHeader); body.Children.Add(status);
         var wheel = new Grid { Width = 124, Height = 124, Margin = new Thickness(0, 6, 0, 4) };
         wheel.Children.Add(new Ellipse { Stroke = new SolidColorBrush(Color.FromRgb(99, 197, 218)), StrokeThickness = 6, Fill = new SolidColorBrush(Color.FromRgb(20, 30, 44)) });
         void Place(Button button, HorizontalAlignment h, VerticalAlignment v) { button.HorizontalAlignment = h; button.VerticalAlignment = v; button.Margin = new Thickness(8); wheel.Children.Add(button); }
@@ -64,9 +67,15 @@ internal sealed class MusicTileView : UserControl, IDisposable
         play = Button("\u25B6", "Play / pause", Toggle); play.FontSize = 22;
         Place(play, HorizontalAlignment.Center, VerticalAlignment.Center);
         Place(Button("¦", "Stop", Stop), HorizontalAlignment.Center, VerticalAlignment.Bottom);
-        Place(Button("\u266B", "Show tracks", () => tracks.Visibility = tracks.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible), HorizontalAlignment.Center, VerticalAlignment.Top);
+        Place(Button("\u266B", "Choose a track", () =>
+        {
+            title.Visibility = Visibility.Collapsed;
+            tracks.Visibility = Visibility.Visible;
+            tracks.Focus();
+            tracks.IsDropDownOpen = true;
+        }), HorizontalAlignment.Center, VerticalAlignment.Top);
         wheel.MouseWheel += (_, e) => { player.Volume = settings.Volume = volume.Value = Math.Clamp(volume.Value + Math.Sign(e.Delta) * 0.05, 0, 1); e.Handled = true; };
-        body.Children.Add(wheel); body.Children.Add(tracks); scroll.Content = body; root.Children.Add(scroll); Content = root;
+        body.Children.Add(wheel); scroll.Content = body; root.Children.Add(scroll); Content = root;
         tracks.SelectionChanged += (_, _) => { if (tracks.SelectedItem is Track track) Open(track); };
         seek.ValueChanged += (_, _) => { if (!updating && player.NaturalDuration.HasTimeSpan) player.Position = TimeSpan.FromSeconds(seek.Value); };
         player.MediaOpened += (_, _) => { seek.Maximum = Math.Max(1, player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan.TotalSeconds : 1); Refresh(); };
@@ -114,7 +123,6 @@ internal sealed class MusicTileView : UserControl, IDisposable
         if (tracks.Items.Count == 0) return;
         int next = (tracks.SelectedIndex + delta + tracks.Items.Count) % tracks.Items.Count;
         if (next == tracks.SelectedIndex && tracks.SelectedItem is Track track) Open(track); else tracks.SelectedIndex = next;
-        tracks.ScrollIntoView(tracks.SelectedItem);
     }
     void Stop() { player.Stop(); playing = false; play.Content = "\u25B6"; status.Text = "STOPPED"; Refresh(); }
     void Refresh()
