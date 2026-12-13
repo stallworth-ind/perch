@@ -64,6 +64,12 @@ internal sealed class MusicTileView : UserControl, IDisposable
         Grid.SetColumn(search, 3); top.Children.Add(search);
         System.Windows.Automation.AutomationProperties.SetName(search, "Search loaded music folder");
         search.TextChanged += (_, _) => FilterTracks();
+        search.KeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Enter) return;
+            ShowSearchResults();
+            e.Handled = true;
+        };
         folder.KeyDown += async (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) await LoadFolder(); };
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         // A background brush never contributes the album's pixel size to layout.
@@ -137,6 +143,20 @@ internal sealed class MusicTileView : UserControl, IDisposable
         player.Close(); title.Text = track.Name; title.ToolTip = track.Path;
         _ = LoadArtwork(track.Path); player.Open(new Uri(track.Path)); player.Play(); playing = true; play.Content = "\u2161"; status.Text = "PLAYING";
     }
+    void ShowSearchResults()
+    {
+        FilterTracks();
+        title.Visibility = Visibility.Collapsed;
+        tracks.Visibility = Visibility.Visible;
+        if (tracks.Items.Count == 0)
+        {
+            search.ToolTip = "No matching songs in the loaded folder. Try another search.";
+            return;
+        }
+        search.ToolTip = "Search songs in the loaded music folder and its subfolders";
+        tracks.Focus();
+        tracks.IsDropDownOpen = true;
+    }
     void FilterTracks()
     {
         string query = search.Text.Trim();
@@ -152,8 +172,12 @@ internal sealed class MusicTileView : UserControl, IDisposable
         library = new[] { new Track(@"C:\Music\First Song.mp3"), new Track(@"C:\Music\Album\Second Song.mp3") };
         currentTrack = library[0];
         search.Text = "SECOND";
+        ShowSearchResults();
         if (tracks.Items.Count != 1 || tracks.SelectedItem != null || currentTrack != library[0])
             throw new Exception("Directory search did not filter case-insensitively while preserving the current track.");
+        if (!tracks.IsDropDownOpen || playing)
+            throw new Exception("Submitting search did not open results without starting playback.");
+        tracks.IsDropDownOpen = false;
         search.Text = "missing";
         if (tracks.Items.Count != 0) throw new Exception("Unmatched directory search retained results.");
         search.Clear();

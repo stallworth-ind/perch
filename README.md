@@ -212,7 +212,7 @@ Run `WorkspaceHost.exe --movie-self-test` to check actual playback of a generate
 
 ## MyTunes
 
-The directory and Load controls sit on the left, with **Search** alongside them. Search filters song names in the loaded folder and its subfolders, ignoring case. It updates the single-song dropdown without interrupting the current track; clear Search to restore the full list. Changing the directory takes effect when you click **Load**.
+The directory and Load controls sit on the left, with **Search** alongside them. Search filters song names in the loaded folder and its subfolders, ignoring case. It updates the single-song dropdown without interrupting the current track. Press **Enter** in Search to open the matching songs and move focus to the dropdown for arrow-key selection; clear Search to restore the full list. Changing the directory takes effect when you click **Load**.
 
 Choose **View > Tools > MyTunes** or **tile menu > Add MyTunes**. Paste a local folder path and click **Load** (or press Enter) to scan it and its subfolders. Click the music-note button to open a track dropdown and select a song, or press Play to start the first track. The selector shows one song in the title area, keeping the dial and playback controls visible. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
 
