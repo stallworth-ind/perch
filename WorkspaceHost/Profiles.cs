@@ -28,6 +28,7 @@ public sealed class PanelProfile
     public Dictionary<int, TeamTimer> Timers { get; set; } = new();
     public Dictionary<int, AuthenticatorTile> Authenticators { get; set; } = new();
     public Dictionary<int, ChatTile> Chats { get; set; } = new();
+    public Dictionary<int, CalculatorTile> Calculators { get; set; } = new();
     public Dictionary<int, MovieTile> Movies { get; set; } = new();
     public Dictionary<int, MusicTile> Music { get; set; } = new();
     public Dictionary<int, BrowserTile> Browsers { get; set; } = new();
@@ -106,6 +107,12 @@ public sealed class Profile
                 p.Assignments.ContainsKey(m.Key) || p.Timers.ContainsKey(m.Key) || p.Browsers.ContainsKey(m.Key) || p.Music.ContainsKey(m.Key) || p.Chats.ContainsKey(m.Key) || p.Authenticators.ContainsKey(m.Key)))
                 throw new InvalidDataException("Invalid or overlapping movie tile.");
             foreach (var movie in p.Movies.Values) movie.Validate();
+            if (p.Calculators == null || p.Calculators.Any(c => c.Key < 0 || c.Key >= p.Columns * p.Rows || c.Value == null ||
+                p.Assignments.ContainsKey(c.Key) || p.Timers.ContainsKey(c.Key) || p.Browsers.ContainsKey(c.Key) ||
+                p.Music.ContainsKey(c.Key) || p.Movies.ContainsKey(c.Key) || p.Chats.ContainsKey(c.Key) ||
+                p.Authenticators.ContainsKey(c.Key) || p.Entertainment.ContainsKey(c.Key)))
+                throw new InvalidDataException("Invalid or overlapping calculator tile.");
+            foreach (var calculator in p.Calculators.Values) calculator.Validate();
         }
     }
 }

@@ -213,6 +213,12 @@ The player uses the timer's dark background and cyan ring. The selected song's l
 
 Expand/Return keeps playback in the same tile. Save the profile to retain the folder and volume; reopening scans the folder without starting playback. Release stops playback and removes the player. MP3, WAV, WMA, M4A, AAC, and FLAC files are listed; playback support depends on installed Windows codecs. Files are ordered by path, and playback stops after the last track.
 
+## Calculator
+
+Choose **View > Tools > Calculator**, or **tile menu > Add calculator** on an empty tile. Type an expression or use the keypad, then press **Enter** or **=** to calculate. Supports `+`, `-`, `*`, `/`, parentheses, negative numbers, and decimal numbers using a dot. Normal arithmetic precedence applies: `2+3*4` gives `14`; `(2+3)*4` gives `20`. **C** or **Escape** clears the input; Backspace edits it. Invalid expressions, division by zero, and numbers outside decimal range show an error without closing the tool.
+
+**Expand/Return** retains the calculator and its expression. Save a profile to retain the expression; **Release** removes the calculator from the tile. The host's `--self-test` checks arithmetic, errors, keypad entry, Expand/Return, profile restoration, overlap validation, and release using isolated fixtures.
+
 ## Timers
 
 Use **⋯ → Add timer...** on an empty tile in any panel to create a visual countdown. Give it any name and duration, then use **Start/Pause**, **Reset**, or **Edit** directly in the tile. Add timers as needed; they are independent of hosted apps and can be used for any task. The ring turns amber and displays **Time's up** when finished. **Layout → Panels → Configure panels...** controls how many timer tiles fit in your panel.

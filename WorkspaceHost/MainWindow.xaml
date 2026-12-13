@@ -50,6 +50,7 @@
                             <MenuItem Header="_MyTunes" Click="AddMusicTool" />
                             <MenuItem Header="MyMo_vies" Click="AddMovieTool" />
                         </MenuItem>
+                        <MenuItem Header="_Calculator" Click="AddCalculatorTool" />
                         <MenuItem Header="_Chat" Click="AddChatTool" />
                         <MenuItem Header="_Omni dashboard" Click="AddOmniTool" />
                         <MenuItem Header="_Git Bash" Click="AddGitBashTool" />

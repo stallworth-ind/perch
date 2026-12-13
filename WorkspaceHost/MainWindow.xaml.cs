@@ -50,6 +50,7 @@ public partial class MainWindow : Window
         public TeamTimerView? TimerView { get; set; }
         public EntertainmentView? EntertainmentView { get; set; }
         public MusicTileView? MusicView { get; set; }
+        public CalculatorTileView? CalculatorView { get; set; }
         public MovieTileView? MovieView { get; set; }
         public ChatTileView? ChatView { get; set; }
         public AuthenticatorTileView? AuthenticatorView { get; set; }
@@ -60,11 +61,12 @@ public partial class MainWindow : Window
         }
     }
 
-    static bool IsOccupied(Cell cell) => cell.EntertainmentView != null || cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null || cell.AuthenticatorView != null || cell.MovieView != null;
+    static bool IsOccupied(Cell cell) => cell.CalculatorView != null || cell.EntertainmentView != null || cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null || cell.AuthenticatorView != null || cell.MovieView != null;
     string CellTitle(Cell cell) => cell.ToolLaunch != null ? $"Starting {cell.StartingToolName}..." : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
         cell.AuthenticatorView != null ? "Perch Authenticator" :
         cell.ChatView != null ? "Chat" :
         cell.EntertainmentView != null ? "Entertainment" :
+        cell.CalculatorView != null ? "Calculator" :
         cell.MovieView != null ? cell.MovieView.MovieTitle :
         cell.MusicView != null ? "MyTunes" :
         cell.BrowserView != null ? cell.BrowserView.PageTitle :
@@ -260,9 +262,9 @@ public partial class MainWindow : Window
         DescribeWindow(new WindowInteropHelper(this).Handle, "Host native window");
         foreach (var cell in cells.Where(IsOccupied))
         {
-            if (cell.MovieView != null || cell.AuthenticatorView != null || cell.ChatView != null || cell.MusicView != null)
+            if (cell.CalculatorView != null || cell.MovieView != null || cell.AuthenticatorView != null || cell.ChatView != null || cell.MusicView != null)
             {
-                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in {(cell.MovieView != null ? "MyMovies" : cell.AuthenticatorView != null ? "authenticator" : cell.ChatView != null ? "chat" : "MyTunes")}");
+                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in {(cell.CalculatorView != null ? "Calculator" : cell.MovieView != null ? "MyMovies" : cell.AuthenticatorView != null ? "authenticator" : cell.ChatView != null ? "chat" : "MyTunes")}");
                 continue;
             }
             if (cell.BrowserView != null)
@@ -368,6 +370,11 @@ public partial class MainWindow : Window
             ((Grid)cell.ChatView.Parent).Children.Remove(cell.ChatView);
             cell.ChatView = null;
         }
+        if (cell.CalculatorView != null)
+        {
+            ((Grid)cell.CalculatorView.Parent).Children.Remove(cell.CalculatorView);
+            cell.CalculatorView = null;
+        }
         if (cell.MovieView != null)
         {
             cell.MovieView.Dispose();
@@ -398,6 +405,7 @@ public partial class MainWindow : Window
             cell.Panel.Music.Remove(cell.Index);
             cell.Panel.Entertainment.Remove(cell.Index);
             cell.Panel.Movies.Remove(cell.Index);
+            cell.Panel.Calculators.Remove(cell.Index);
             cell.Panel.Chats.Remove(cell.Index);
             cell.Panel.Authenticators.Remove(cell.Index);
         }
@@ -429,6 +437,7 @@ public partial class MainWindow : Window
     {
         cell.Label.Text = $"{cell.Index + 1:00}  " + (IsOccupied(cell) ? CellTitle(cell) :
             cell.Panel.Entertainment.ContainsKey(cell.Index) ? "Entertainment - saved" :
+            cell.Panel.Calculators.ContainsKey(cell.Index) ? "Calculator - saved" :
             cell.Panel.Movies.ContainsKey(cell.Index) ? "MyMovies - saved" :
             cell.Panel.Authenticators.ContainsKey(cell.Index) ? "Perch Authenticator - saved" :
             cell.Panel.Chats.ContainsKey(cell.Index) ? "Chat - saved" :
@@ -623,6 +632,8 @@ public partial class MainWindow : Window
         options.Items.Add(browserAction);
         var entertainmentAction = new MenuItem { Header = "Add _Entertainment (PIP / MyTunes / MyMovies)" };
         options.Items.Add(entertainmentAction);
+        var calculatorAction = new MenuItem { Header = "Add _calculator" };
+        options.Items.Add(calculatorAction);
         var chatAction = new MenuItem { Header = "Add _chat" };
         options.Items.Add(chatAction);
         var omniAction = new MenuItem { Header = "Launch _Omni dashboard" };
@@ -681,6 +692,7 @@ public partial class MainWindow : Window
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
         surface.PanelOcclusions = () => PanelOcclusions(cell);
         nativeAuthAction.Click += (_, _) => Guard(() => AddNativeAuthenticator(cell));
+        calculatorAction.Click += (_, _) => Guard(() => AddCalculator(cell));
         chatAction.Click += (_, _) => Guard(() => AddChat(cell));
         entertainmentAction.Click += (_, _) => Guard(() => AddEntertainment(cell));
         browserAction.Click += (_, _) => Guard(() =>
@@ -706,14 +718,16 @@ public partial class MainWindow : Window
         if (panel.Timers.ContainsKey(i)) AttachTimer(cell);
         if (panel.Browsers.ContainsKey(i)) AttachBrowser(cell);
         if (panel.Music.ContainsKey(i)) AttachMusic(cell);
+        if (panel.Calculators.ContainsKey(i)) AttachCalculator(cell);
         if (panel.Movies.ContainsKey(i)) AttachMovie(cell);
         if (panel.Chats.ContainsKey(i)) AttachChat(cell);
         if (panel.Authenticators.ContainsKey(i)) AttachNativeAuthenticator(cell);
         options.Opened += (_, _) =>
         {
-            release.IsEnabled = IsOccupied(cell) || cell.Panel.Entertainment.ContainsKey(cell.Index) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
+            release.IsEnabled = IsOccupied(cell) || cell.Panel.Calculators.ContainsKey(cell.Index) || cell.Panel.Entertainment.ContainsKey(cell.Index) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
             browserAction.IsEnabled = !IsOccupied(cell);
             entertainmentAction.IsEnabled = !IsOccupied(cell);
+            calculatorAction.IsEnabled = !IsOccupied(cell);
             chatAction.IsEnabled = !IsOccupied(cell);
             omniAction.IsEnabled = !IsOccupied(cell);
             gitAction.IsEnabled = !IsOccupied(cell);
@@ -723,7 +737,7 @@ public partial class MainWindow : Window
             assign.IsEnabled = WindowList.SelectedItem is WindowInfo;
             expand.ToolTip = expand.IsEnabled ? "Open this tile in its own resizable panel." : "Assign an app or add a tool to this tile first.";
             assign.ToolTip = assign.IsEnabled ? "Assign the selected sidebar application to this tile." : "Select an application in the sidebar first.";
-            release.ToolTip = cell.EntertainmentView != null ? "Return PIP to the desktop, stop media playback, and remove Entertainment." : cell.MovieView != null ? "Stop playback and remove MyMovies from the tile." : cell.AuthenticatorView != null ? "Remove this authenticator tile. The encrypted vault and accounts are retained." : cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
+            release.ToolTip = cell.CalculatorView != null ? "Remove Calculator from this tile." : cell.EntertainmentView != null ? "Return PIP to the desktop, stop media playback, and remove Entertainment." : cell.MovieView != null ? "Stop playback and remove MyMovies from the tile." : cell.AuthenticatorView != null ? "Remove this authenticator tile. The encrypted vault and accounts are retained." : cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
                 release.IsEnabled ? "Return the app to the desktop and clear this assignment." : "No app is assigned to this tile.";
         };
         expand.Click += (_, _) => Guard(() => TogglePlayer(cell));
@@ -833,7 +847,7 @@ public partial class MainWindow : Window
                     c.Index == DefaultTools.Slot(tool));
                 if (cell == null)
                     continue;
-                if (cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
+                if (cell.Panel.Calculators.ContainsKey(cell.Index) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
                     (cell.Panel.Assignments.TryGetValue(cell.Index, out var explicitAssignment) && explicitAssignment.ExplicitTool)) continue;
                 if (tool == DefaultToolKind.Omni && cell.OmniView != null)
                 {
@@ -1475,6 +1489,7 @@ public partial class MainWindow : Window
         foreach (int key in panel.Timers.Keys.Where(k => k >= capacity).ToList()) panel.Timers.Remove(key);
         foreach (int key in panel.Authenticators.Keys.Where(k => k >= capacity).ToList()) panel.Authenticators.Remove(key);
         foreach (int key in panel.Chats.Keys.Where(k => k >= capacity).ToList()) panel.Chats.Remove(key);
+        foreach (int key in panel.Calculators.Keys.Where(k => k >= capacity).ToList()) panel.Calculators.Remove(key);
         foreach (int key in panel.Movies.Keys.Where(k => k >= capacity).ToList()) panel.Movies.Remove(key);
         foreach (int key in panel.Entertainment.Keys.Where(k => k >= capacity).ToList()) panel.Entertainment.Remove(key);
         foreach (int key in panel.Music.Keys.Where(k => k >= capacity).ToList()) panel.Music.Remove(key);
@@ -1696,6 +1711,7 @@ public partial class MainWindow : Window
             }
             if (!IsOccupied(c) && c.Panel.Authenticators.ContainsKey(c.Index)) AttachNativeAuthenticator(c);
             if (!IsOccupied(c) && c.Panel.Chats.ContainsKey(c.Index)) AttachChat(c);
+            if (!IsOccupied(c) && c.Panel.Calculators.ContainsKey(c.Index)) AttachCalculator(c);
             if (!IsOccupied(c) && c.Panel.Movies.ContainsKey(c.Index)) AttachMovie(c);
             if (!IsOccupied(c) && c.Panel.Music.ContainsKey(c.Index)) AttachMusic(c);
             if (!IsOccupied(c) && c.Panel.Browsers.ContainsKey(c.Index))
