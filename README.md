@@ -2,7 +2,12 @@
 
 Perch is a Windows desktop workspace that organizes running apps into a customizable grid, with expandable panels, saved layouts, and built-in process and network diagnostics.
 
-**Status: prototype (0.13.0). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
+**Status: prototype (0.13.1). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
+
+## Prototype 0.13.1 verified fixes
+
+- **MyTunes track selection:** replaced the expanding track list with a single-song dropdown in the song-title area, keeping the dial and playback controls visible. Verified in use after restarting Perch, including arrow-key track selection.
+- **Validation:** Release build passed with no warnings or errors; the updated selector was verified in use by the user.
 
 Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted vault and backups, configurable chat providers and conversations, MyTunes, the local music player, and panel-overlap and native-window fitting improvements. The external Open Authenticator tool remains available.
 
