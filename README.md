@@ -21,6 +21,14 @@ Six Football Head Coach games running in BlueStacks across the Players panel, wi
 
 A training-session layout with six BlueStacks instances, including an in-game ad in one tile, plus Picture-in-Picture video in Entertainment and Git Bash in Omni. The Available Applications sidebar is open for assigning more windows. This screenshot was captured with Prototype 0.13.0.
 
+![Perch with the Entertainment panel's MyMovies tab showing a paused local video and playback controls, alongside six BlueStacks instances and Omni's terminal](docs/images/perch-prototype-0.13.0-mymovies-tab.png)
+
+The same workspace with **MyMovies** selected in Entertainment, showing a local video paused with its seek, volume, and playback controls visible.
+
+![Perch with the Entertainment panel's MyTunes tab showing the single-song dropdown above the fully visible music dial, seek bar, and volume controls](docs/images/perch-prototype-0.13.0-mytunes-tab.png)
+
+The **MyTunes** tab with the updated single-song selector in the title area, leaving the dial, seek bar, and volume controls fully visible. Together with the PIP screenshot above, these show all three Entertainment tabs. Both tab screenshots display the Prototype 0.13.0 title; the selector fix is recorded in the 0.13.1 notes.
+
 ## Earlier prototype examples
 
 The in-app examples below were captured with Prototype 0.12.6; a desktop example also shows the apps after exiting Perch.
