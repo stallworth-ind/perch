@@ -7,6 +7,7 @@ Perch is a Windows desktop workspace that organizes running apps into a customiz
 ## Prototype 0.13.1 verified fixes
 
 - **MyTunes track selection:** replaced the expanding track list with a single-song dropdown in the song-title area, keeping the dial and playback controls visible. Verified in use after restarting Perch, including arrow-key track selection.
+- **Panels over Omni:** the nested Git Bash terminal now clips beneath foreground panels using its own viewport bounds. The automated panel overlap test covers the terminal window and its native anchor, bringing panels forward, moving and closing covering panels, and restoring the released window.
 - **Validation:** Release build passed with no warnings or errors; the updated selector was verified in use by the user.
 
 Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted vault and backups, configurable chat providers and conversations, MyTunes, the local music player, and panel-overlap and native-window fitting improvements. The external Open Authenticator tool remains available.

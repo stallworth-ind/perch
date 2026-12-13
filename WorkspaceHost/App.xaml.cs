@@ -50,7 +50,7 @@ public partial class App : Application
             try
             {
                 host.Show(); host.UpdateLayout(); host.RunPanelOverlapSmokeTest();
-                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), "PASS: new panels cover native game, child, and PiP fixtures; native anchors are clipped; panel selector restores covered panels; closing panels restores clipping; release restores desktop regions.");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), "PASS: new panels cover native game, child, PiP, and nested Omni terminal fixtures; native anchors are clipped; panel selector restores covered panels; closing panels restores clipping; release restores desktop regions.");
             }
             catch (Exception error) { result = 1; System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), error.ToString()); }
             finally { host.Close(); }

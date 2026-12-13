@@ -487,10 +487,10 @@ public partial class MainWindow : Window
         ResizeDockedWindows();
     }
 
-    Native.Rect[] PanelOcclusions(Cell cell)
+    Native.Rect[] PanelOcclusions(Cell cell, WindowSurface? surface = null)
     {
         if (expandedCells.ContainsKey(cell) || !panelFrames.TryGetValue(cell.Panel, out var own)) return Array.Empty<Native.Rect>();
-        var bounds = cell.Surface.ScreenBounds();
+        var bounds = (surface ?? cell.Surface).ScreenBounds();
         return panelFrames.Values.Where(frame => frame != own && frame.IsVisible &&
                 (Canvas.GetZIndex(frame) > Canvas.GetZIndex(own) ||
                  (Canvas.GetZIndex(frame) == Canvas.GetZIndex(own) && Workspace.Children.IndexOf(frame) > Workspace.Children.IndexOf(own))))
@@ -1001,6 +1001,7 @@ public partial class MainWindow : Window
         Release(cell, true);
         var view = new OmniDashboardView(image, AssignedApplications);
         cell.OmniView = view;
+        view.Terminal.Surface.PanelOcclusions = () => PanelOcclusions(cell, view.Terminal.Surface);
         view.Terminal.OpenRequested += async () =>
         {
             pauseOptionalTools = false;
@@ -1862,18 +1863,29 @@ public partial class MainWindow : Window
         PanelChoice.SelectedIndex = 0; ColumnsChoice.SelectedItem = 1; RowsChoice.SelectedItem = 1;
         ApplyGrid(this, new RoutedEventArgs());
         var cell = cells.First();
-        foreach (var process in new[] { "HD-Player", "fixture", "firefox" })
+        foreach (var process in new[] { "HD-Player", "fixture", "firefox", "omni-terminal" })
         {
             nint fixture = Native.CreateWindowEx(0, "button", "Panel overlap fixture", 0x10CF0000, 30, 40, 300, 240, 0, 0, 0, 0);
             if (fixture == 0) throw new Exception("Could not create panel overlap fixture.");
             nint region = Native.CreateRectRgn(0, 0, 0, 0);
             try
             {
-                Attach(cell, new WindowInfo(fixture, process == "firefox" ? "Picture-in-Picture" : "Panel fixture", process));
+                var window = new WindowInfo(fixture, process == "firefox" ? "Picture-in-Picture" : "Panel fixture", process);
+                var surface = cell.Surface;
+                if (process == "omni-terminal")
+                {
+                    AttachOmniTool(cell, "overlap-fixture-no-such-process.exe");
+                    cell.OmniView!.SelectTerminal(); UpdateLayout();
+                    surface = cell.OmniView.Terminal.Surface;
+                    cell.OmniView.Terminal.Attach(window);
+                }
+                else Attach(cell, window);
                 AddPanel(this, new RoutedEventArgs());
                 var front = profile.Panels.Last(); front.X = 0.2; front.Y = 0.2; front.Width = 0.5; front.Height = 0.65;
                 ArrangePanels(); UpdateLayout(); ResizeDockedWindows();
-                var point = panelFrames[front].PointToScreen(new Point(40, 12));
+                var point = process == "omni-terminal"
+                    ? surface.PointToScreen(new Point(surface.ActualWidth * 0.4, surface.ActualHeight * 0.4))
+                    : panelFrames[front].PointToScreen(new Point(40, 12));
                 void ExpectCut(bool cut)
                 {
                     Native.GetWindowRect(fixture, out var actual);
@@ -1882,8 +1894,8 @@ public partial class MainWindow : Window
                     if (visible == cut) throw new Exception($"{process}: overlap clipping was incorrect (cut={cut}).");
                 }
                 ExpectCut(true);
-                Native.GetWindowRect(cell.Surface.Handle, out var anchor);
-                if (Native.GetWindowRgn(cell.Surface.Handle, region) == 0 ||
+                Native.GetWindowRect(surface.Handle, out var anchor);
+                if (Native.GetWindowRgn(surface.Handle, region) == 0 ||
                     Native.PtInRegion(region, (int)point.X - anchor.Left, (int)point.Y - anchor.Top))
                     throw new Exception("Native anchor still blocks the foreground panel header.");
                 // Selecting a covered panel must recover it without moving others.
