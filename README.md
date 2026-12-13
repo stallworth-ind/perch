@@ -102,7 +102,7 @@ On Windows x64, install Visual Studio 2022 Build Tools with **Desktop developmen
 
 The launcher builds Omni and the WPF app before opening Perch. Release docked apps and close any running Perch/WorkspaceHost before rebuilding its executable. `launch-workspace.cmd` remains available as a compatibility launcher.
 
-Closing Perch through the window's **X**, **Alt+F4**, or **File > Exit** asks for confirmation. **No** is the default and keeps the workspace running. **Yes** releases hosted apps and stops built-in playback. Save your profile before exiting to retain your latest layout and tool settings.
+Closing Perch through the window's **X**, **Alt+F4**, or **File > Eject** asks for confirmation. **No** is the default and keeps the workspace running. **Yes** releases hosted apps and stops built-in playback. Save your profile before exiting to retain your latest layout and tool settings.
 
 Omni's **Terminal** tab hosts Git Bash alongside **Processes** and **Network / ads**. With both optional tools enabled, Git Bash docks inside Omni instead of using its own Tools tile. Switching tabs preserves the shell session. **Release** returns the shell to the desktop without closing it; **Open Git Bash** docks it again. Manual tile assignments are preserved.
 

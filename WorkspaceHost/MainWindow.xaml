@@ -16,7 +16,7 @@
                         <MenuItem Header="_Restore assignments" Click="RestoreAssignments" />
                     </MenuItem>
                     <Separator Style="{StaticResource TileMenuSeparator}" />
-                    <MenuItem Header="E_xit" Click="ExitApp" />
+                    <MenuItem Header="_Eject" Click="ExitApp" />
                 </MenuItem>
                 <MenuItem Header="_Layout" x:Name="LayoutMenu" ToolTip="Layout (Ctrl+L)">
                     <MenuItem.HeaderTemplate><DataTemplate><TextBlock><Run Text="L" TextDecorations="Underline" /><Run Text="ayout" /></TextBlock></DataTemplate></MenuItem.HeaderTemplate>
