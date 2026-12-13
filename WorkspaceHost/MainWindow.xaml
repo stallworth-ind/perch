@@ -1,8 +1,8 @@
-<Window x:Class="WorkspaceHost.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Perch · Prototype 0.12.6" Width="1440" Height="900" MinWidth="900" MinHeight="600" Background="#101722" Foreground="#E8EEF7">
+<Window x:Class="WorkspaceHost.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Perch · Prototype 0.13.0" Width="1440" Height="900" MinWidth="900" MinHeight="600" Background="#101722" Foreground="#E8EEF7">
     <DockPanel Margin="10">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <Button DockPanel.Dock="Right" Content="&#x21BB;" FontSize="20" Width="32" Height="28" Padding="0" Margin="6,0" Click="RefreshPanelsClick" ToolTip="Refresh panel screens" AutomationProperties.Name="Refresh panel screens" />
-            <TextBlock Text="PROTOTYPE 0.12.6" DockPanel.Dock="Right" Foreground="#7FA8DE" FontSize="10" Margin="12,0,3,0" />
+            <TextBlock Text="PROTOTYPE 0.13.0" DockPanel.Dock="Right" Foreground="#7FA8DE" FontSize="10" Margin="12,0,3,0" />
             <TextBlock x:Name="ActiveProfile" DockPanel.Dock="Right" Foreground="#A9BED8" Margin="15,0,8,0" TextTrimming="CharacterEllipsis" MaxWidth="350" />
             <Menu Background="Transparent" Foreground="#E8EEF7">
                 <MenuItem Header="_File" x:Name="FileMenu">
@@ -42,11 +42,13 @@
                     </MenuItem>
                     <MenuItem Header="_Tools">
                         <MenuItem Header="_Web browser" Click="AddBrowserTool" />
-                        <MenuItem Header="_Music player" Click="AddMusicTool" />
+                        <MenuItem Header="_MyTunes" Click="AddMusicTool" />
+                        <MenuItem Header="MyMo_vies" Click="AddMovieTool" />
                         <MenuItem Header="_Chat" Click="AddChatTool" />
                         <MenuItem Header="_Omni dashboard" Click="AddOmniTool" />
                         <MenuItem Header="_Git Bash" Click="AddGitBashTool" />
-                        <MenuItem Header="Open _Authenticator" Click="AddAuthenticatorTool" />
+                        <MenuItem Header="Perch _Authenticator" Click="AddNativeAuthenticatorTool" />
+                        <MenuItem Header="Open Authenticator (external)" Click="AddAuthenticatorTool" />
                         <MenuItem Header="Tools panel _defaults">
                             <MenuItem x:Name="DefaultOmni" Header="02 &#xB7; _Omni dashboard" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />
                             <MenuItem x:Name="DefaultGitBash" Header="03 &#xB7; _Git Bash" IsCheckable="True" Checked="OptionalToolsChanged" Unchecked="OptionalToolsChanged" />

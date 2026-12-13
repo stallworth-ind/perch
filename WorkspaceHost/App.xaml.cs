@@ -18,6 +18,19 @@ public partial class App : Application
             try { (MainWindow as WorkspaceHost.MainWindow)?.RestoreAppsBeforeExit(); }
             catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
         };
+        if (e.Args.Contains("--movie-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown; RunMovieSelfTest(); return;
+        }
+        if (e.Args.Contains("--native-auth-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            int result = 0;
+            string log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-native-auth-self-test.txt");
+            try { NativeAuthenticatorSelfTest.Run(); System.IO.File.WriteAllText(log, "PASS: native authenticator compact rendering at 240/298/520px, RFC-fixture QR decoding, profile markers without secrets, legacy compatibility, overlap validation, Expand/Return, lock, and release preserving vault. Synthetic temporary vaults only."); }
+            catch (Exception error) { result = 1; System.IO.File.WriteAllText(log, error.ToString()); }
+            Shutdown(result); return;
+        }
         if (e.Args.Contains("--panel-self-test"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -306,6 +319,23 @@ public partial class App : Application
         }
         Shutdown(result);
     }
+    async void RunMovieSelfTest()
+    {
+        int result = 0;
+        string fixture = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-movie-" + Guid.NewGuid().ToString("N") + ".avi");
+        string log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-movie-self-test.txt");
+        var host = new MainWindow(false) { ShowInTaskbar = false, Opacity = 0 };
+        try
+        {
+            MovieSelfTest.VerifyProfiles(); MovieSelfTest.WriteFixture(fixture);
+            host.Show(); host.UpdateLayout(); await host.RunMovieSmokeTestAsync(fixture);
+            System.IO.File.WriteAllText(log, "PASS: silent generated AVI opens, plays, pauses, seeks and stops; saved position and paused restore; Expand/Return retains playback; compact rendering; profile validation/legacy compatibility; release disposes playback. Synthetic local media only.");
+        }
+        catch (Exception error) { result = 1; System.IO.File.WriteAllText(log, error.ToString()); }
+        finally { host.Close(); if (System.IO.File.Exists(fixture)) System.IO.File.Delete(fixture); }
+        Shutdown(result);
+    }
+
     async void RunChatSelfTest()
     {
         int result = 0;

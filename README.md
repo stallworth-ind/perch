@@ -2,9 +2,11 @@
 
 Perch is a Windows desktop workspace that organizes running apps into a customizable grid, with expandable panels, saved layouts, and built-in process and network diagnostics.
 
-**Status: prototype (0.12.6). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
+**Status: prototype (0.13.0). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
 
-![Perch prototype with six BlueStacks instances in the Players panel, plus video Picture-in-Picture, Omni's Git Bash terminal, and the local music player](docs/images/perch-prototype-workspace.png)
+Prototype 0.13.0 adds the native Perch Authenticator with a separate encrypted vault and backups, configurable chat providers and conversations, MyTunes, the local music player, and panel-overlap and native-window fitting improvements. The external Open Authenticator tool remains available. The in-app example screenshots below were captured with Prototype 0.12.6; a desktop example also shows the apps after exiting Perch.
+
+![Perch prototype with six BlueStacks instances in the Players panel, plus video Picture-in-Picture, Omni's Git Bash terminal, and MyTunes, the local music player](docs/images/perch-prototype-workspace.png)
 
 Six BlueStacks home screens above separate Video, Tools, and MyTunes panels, with Picture-in-Picture video, Omni's Git Bash terminal, and a loaded music folder.
 
@@ -24,9 +26,13 @@ The built-in browser expanded for more reading space. Close the expanded panel t
 
 Omni expanded to inspect the process list and resource usage. Close the expanded panel to return the dashboard to its tile.
 
+![Desktop after exiting Perch, with six BlueStacks windows showing their normal title bars and controls, plus a separate Picture-in-Picture video window](docs/images/perch-after-exit.png)
+
+After exiting Perch: the six BlueStacks instances and Picture-in-Picture video remain open as desktop windows. The BlueStacks title bars and controls are visible again. Perch releases hosted external applications when it closes; they can continue to be used independently.
+
 Panels can be moved, resized, expanded, and saved as a profile. The Available Applications sidebar supplies running windows to assign to tiles.
 
-Current tools include a WebView2 browser, local music player, countdown timers, and a text chat tile with OpenAI, Claude, and custom compatible API connections.
+Current tools include a WebView2 browser, MyMovies for video, MyTunes for music, countdown timers, a native authenticator, and a text chat tile with OpenAI, Claude, and custom compatible API connections.
 
 ## Layout panels
 
@@ -63,11 +69,28 @@ Perch accepts a browser's own minimum-size or asynchronous size adjustment inste
 
 ## Launch and dock tools
 
-Choose **View > Tools > Omni dashboard**, **Git Bash**, **Web browser**, **Music player**, or **Chat** to launch a tool into an empty tile in the selected panel. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose its launch/add action. No panel name or slot number is required.
+Choose **View > Tools > Omni dashboard**, **Git Bash**, **Web browser**, **MyMovies**, **MyTunes**, **Perch Authenticator**, or **Chat** to launch a tool into an empty tile in the selected panel. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose its launch/add action. No panel name or slot number is required.
 
 Omni and Git Bash support the same **Expand/Return** flow as other tiles. Git Bash opens a new shell for an explicit launch; it does not take over an existing shell. **Release** returns that shell to the desktop without closing it. You can also drag a running Git Bash window from Available Applications into a tile. Releasing Omni closes its dashboard and stops its observer, leaving monitored applications alone.
 
 Save the profile to retain tool placements. After opening it, use **File > Profiles > Restore assignments**. Explicit Omni/Git Bash placements restore independently of the old Tools-panel default checkboxes. A missing saved shell can be launched again; an unambiguous matching running shell can be reattached. **View > Tools > Tools panel defaults** retains the older automatic Tools 02/03 behavior; it does not relocate explicitly launched Git Bash into Omni's Terminal tab.
+
+## Perch Authenticator (native prototype)
+
+Choose **View > Tools > Perch Authenticator**, or **tile menu > Add Perch Authenticator**. This is a native tool, like Omni: its account rows resize and scroll within the tile, and **Expand/Return** preserves the same view. The code generator and vault live in the separate `Authenticator/Perch.Authenticator.csproj` library so a standalone app can use them later. The external Open Authenticator integration remains available under **Open Authenticator (external)**.
+
+1. Create a vault with a passphrase of at least 12 characters. Subsequent sessions require that passphrase to unlock it. Perch cannot recover a forgotten vault passphrase.
+2. Open the tile's **⋯** menu and choose **Add setup key or account URI…**. For manual setup, enter the service, account name, and Base32 setup key. Typical TOTP settings are SHA1, 6 digits, and 30 seconds; use the service's actual settings. Alternatively, paste a single `otpauth://totp` URI. **Import QR image…** reads an account QR code from a PNG/JPEG/BMP image. Camera scanning, HOTP, and Google/provider migration QR formats are not supported.
+3. Compare the code with your current authenticator, finish verification on the service, and test signing in before relying on Perch. Existing account secrets are not automatically imported from Open Authenticator.
+4. Use **Export encrypted backup…** and keep the backup and vault passphrase somewhere recoverable. **Import encrypted backup…** merges accounts into an unlocked local vault, using the source backup's passphrase. On another PC, create a local vault first, then import. Duplicate accounts are skipped; existing accounts remain.
+
+The compact tile shows the account, code, countdown, and **Copy**. Copied codes are cleared from the current clipboard after 15 seconds if unchanged; this does not erase clipboard history or copies held by other applications. Right-click an account to delete it from the vault. This does not disable 2FA at its service.
+
+The vault locks after five minutes without interaction, on Windows session lock/logoff/disconnect, and when its last tile closes. Secrets are cleared from the vault's managed account buffers when it locks. Layout profiles store only a tile marker, never accounts or secrets. Removing a tile retains the encrypted vault at `%LOCALAPPDATA%\Stallworth\Authenticator\vault.dat`. All native authenticator tiles in the same Perch process share this vault and lock state. Conflicting edits from another process are rejected; lock and unlock to reload before editing.
+
+Local vault files use AES-256-GCM with a PBKDF2-SHA256 passphrase key (600,000 iterations), then Windows DPAPI protection for the current user. Portable `.perchotp` backups use the passphrase encryption without the Windows-specific wrapper. Code generation follows [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.txt); encryption uses the .NET cryptography APIs. This remains a prototype, not an independently audited authenticator. Keep a working alternative and service recovery codes while evaluating it.
+
+Run `dotnet run --project .\Authenticator.Tests\Perch.Authenticator.Tests.csproj --configuration Release` for published TOTP examples, input validation, vault/backup encryption, tamper rejection, deletion, and conflicting-write checks. Run `WorkspaceHost.exe --native-auth-self-test` for compact rendering, QR decoding, profile isolation, locking, and Expand/Return. The UI test writes `%TEMP%\perch-native-auth-self-test.txt` and synthetic preview images; both suites use temporary test vaults and do not read your real accounts.
 
 ## Open Authenticator (external app)
 
@@ -124,9 +147,21 @@ Use **Expand** from the tile menu, or double-click its title, for a larger brows
 
 The browser uses Microsoft WebView2 and requires Windows 10 version 1809 or newer and the Edge WebView2 Runtime. A missing-runtime message appears in the tile; install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and retry Reload. Hosted Firefox still supports Expand as before.
 
-## Local music player
+## MyMovies
 
-Choose **View > Tools > Music player** or **tile menu > Add music player**. Paste a local folder path and click **Load** (or press Enter) to scan it and its subfolders. Click the music-note button to show the track list and select a track, or press Play to start the first track. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
+Choose **View > Tools > MyMovies**, or **tile menu > Add MyMovies** on an empty tile. Click **Open…** to choose a local video; an explicitly opened file starts playing. Video stays inside the tile on a black background, with its aspect ratio preserved. There is no external player window to dock.
+
+Use **Play/Pause**, **Stop** (rewind), the seek bar, volume, and **Mute**. Clicking the video also toggles playback. **Expand/Return** keeps the same player and position without restarting playback. **Release** stops playback and removes the tile.
+
+Save your profile to retain the local file path, current position, volume, and mute setting. Opening/restoring the profile loads the movie paused at the saved position; it does not start playback automatically. Moving the file requires selecting it again through **Open…**.
+
+The chooser lists MP4, M4V, MOV, WMV, AVI, MKV, WebM, MPG, and MPEG files. Playback depends on the actual video/audio encoding and codecs available to Windows; a listed extension does not guarantee support. Missing, damaged, audio-only, and unsupported files show an error in the tile. This prototype uses WPF's [MediaPlayer and VideoDrawing](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/how-to-play-media-using-a-videodrawing). It does not bundle VLC or add subtitle/audio-track selection, disc playback, or streaming-service support. Browser PiP remains a separate option for online video.
+
+Run `WorkspaceHost.exe --movie-self-test` to check actual playback of a generated silent AVI, pause, seek, stop, saved-position restoration, Expand/Return, compact rendering, invalid-file handling, and disposal. Results go to `%TEMP%\perch-movie-self-test.txt`; preview images use synthetic media. The test does not access your movies or live player windows.
+
+## MyTunes
+
+Choose **View > Tools > MyTunes** or **tile menu > Add MyTunes**. Paste a local folder path and click **Load** (or press Enter) to scan it and its subfolders. Click the music-note button to show the track list and select a track, or press Play to start the first track. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
 
 The player uses the timer's dark background and cyan ring. Expand/Return keeps playback in the same tile. Save the profile to retain the folder and volume; reopening scans the folder without starting playback. Release stops playback and removes the player. MP3, WAV, WMA, M4A, AAC, and FLAC files are listed; playback support depends on installed Windows codecs. Files are ordered by path, and playback stops after the last track.
 
@@ -169,6 +204,8 @@ These ideas are planned concepts, not available features:
 
 - `WorkspaceHost/`: Perch's C# / WPF desktop app. The existing project, executable, and namespace names are retained for compatibility.
 - `Omni/`: native Windows monitoring backend, CLI, managed adapter, and tests.
+- `Authenticator/`: independent managed TOTP generator and encrypted vault, currently hosted by Perch.
+- `Authenticator.Tests/`: isolated Windows tests using published RFC test secrets and temporary vaults.
 - `WORKSPACE-HOST.md`: detailed desktop app usage and implementation notes.
 - `start_bluestacks.py`, `shutdown_bluestacks.py`, `snapshot_bluestacks.py`, `bluestacks_health.py`: optional, independent BlueStacks utilities.
 - `HEALTH.md`: BlueStacks health utility documentation.

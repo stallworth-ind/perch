@@ -47,7 +47,9 @@ public partial class MainWindow : Window
         public string StartingToolName { get; set; } = "Git Bash";
         public TeamTimerView? TimerView { get; set; }
         public MusicTileView? MusicView { get; set; }
+        public MovieTileView? MovieView { get; set; }
         public ChatTileView? ChatView { get; set; }
+        public AuthenticatorTileView? AuthenticatorView { get; set; }
         public BrowserTileView? BrowserView { get; set; }
         public OmniDashboardView? OmniView
         {
@@ -55,10 +57,12 @@ public partial class MainWindow : Window
         }
     }
 
-    static bool IsOccupied(Cell cell) => cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null;
+    static bool IsOccupied(Cell cell) => cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null || cell.AuthenticatorView != null || cell.MovieView != null;
     string CellTitle(Cell cell) => cell.ToolLaunch != null ? $"Starting {cell.StartingToolName}..." : cell.Surface.Lease?.Window.IsAuthenticator == true ? "Open Authenticator" : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
+        cell.AuthenticatorView != null ? "Perch Authenticator" :
         cell.ChatView != null ? "Chat" :
-        cell.MusicView != null ? "Music" :
+        cell.MovieView != null ? cell.MovieView.MovieTitle :
+        cell.MusicView != null ? "MyTunes" :
         cell.BrowserView != null ? cell.BrowserView.PageTitle :
         cell.TimerView != null ? cell.Panel.Timers[cell.Index].Name : cell.Surface.Lease?.Window.Title ?? "Empty";
 
@@ -228,9 +232,9 @@ public partial class MainWindow : Window
         DescribeWindow(new WindowInteropHelper(this).Handle, "Host native window");
         foreach (var cell in cells.Where(IsOccupied))
         {
-            if (cell.ChatView != null || cell.MusicView != null)
+            if (cell.MovieView != null || cell.AuthenticatorView != null || cell.ChatView != null || cell.MusicView != null)
             {
-                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in {(cell.ChatView != null ? "chat" : "music player")}");
+                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in {(cell.MovieView != null ? "MyMovies" : cell.AuthenticatorView != null ? "authenticator" : cell.ChatView != null ? "chat" : "MyTunes")}");
                 continue;
             }
             if (cell.BrowserView != null)
@@ -315,11 +319,23 @@ public partial class MainWindow : Window
             view.Dispose();
             ((Grid)view.Parent).Children.Remove(view);
         }
+        if (cell.AuthenticatorView != null)
+        {
+            cell.AuthenticatorView.Dispose();
+            ((Grid)cell.AuthenticatorView.Parent).Children.Remove(cell.AuthenticatorView);
+            cell.AuthenticatorView = null;
+        }
         if (cell.ChatView != null)
         {
             cell.ChatView.Dispose();
             ((Grid)cell.ChatView.Parent).Children.Remove(cell.ChatView);
             cell.ChatView = null;
+        }
+        if (cell.MovieView != null)
+        {
+            cell.MovieView.Dispose();
+            ((Grid)cell.MovieView.Parent).Children.Remove(cell.MovieView);
+            cell.MovieView = null;
         }
         if (cell.MusicView != null)
         {
@@ -343,7 +359,9 @@ public partial class MainWindow : Window
             cell.Panel.Timers.Remove(cell.Index);
             cell.Panel.Browsers.Remove(cell.Index);
             cell.Panel.Music.Remove(cell.Index);
+            cell.Panel.Movies.Remove(cell.Index);
             cell.Panel.Chats.Remove(cell.Index);
+            cell.Panel.Authenticators.Remove(cell.Index);
         }
         UpdateLabel(cell);
     }
@@ -372,6 +390,8 @@ public partial class MainWindow : Window
     void UpdateLabel(Cell cell)
     {
         cell.Label.Text = $"{cell.Index + 1:00}  " + (IsOccupied(cell) ? CellTitle(cell) :
+            cell.Panel.Movies.ContainsKey(cell.Index) ? "MyMovies - saved" :
+            cell.Panel.Authenticators.ContainsKey(cell.Index) ? "Perch Authenticator - saved" :
             cell.Panel.Chats.ContainsKey(cell.Index) ? "Chat - saved" :
             cell.Panel.Browsers.ContainsKey(cell.Index) ? "Web browser - saved" :
             cell.Panel.Timers.TryGetValue(cell.Index, out var timer) ? timer.Name + " · timer" :
@@ -562,12 +582,16 @@ public partial class MainWindow : Window
         options.Items.Add(timerAction);
         var browserAction = new MenuItem { Header = "Add _web browser", ToolTip = "Browse directly in this tile, with page scrolling and zoom." };
         options.Items.Add(browserAction);
-        var musicAction = new MenuItem { Header = "Add _music player" };
+        var musicAction = new MenuItem { Header = "Add _MyTunes" };
         options.Items.Add(musicAction);
+        var movieAction = new MenuItem { Header = "Add MyMo_vies" };
+        options.Items.Add(movieAction);
         var chatAction = new MenuItem { Header = "Add _chat" };
         options.Items.Add(chatAction);
         var omniAction = new MenuItem { Header = "Launch _Omni dashboard" };
         var gitAction = new MenuItem { Header = "Launch _Git Bash" };
+        var nativeAuthAction = new MenuItem { Header = "Add Perch _Authenticator" };
+        options.Items.Add(nativeAuthAction);
         var authAction = new MenuItem { Header = "Open _Authenticator" };
         var codesAction = new MenuItem { Header = "Authenticator: _codes only", IsCheckable = true };
         var cropAction = new MenuItem { Header = "Adjust authenticator _view…" };
@@ -623,6 +647,7 @@ public partial class MainWindow : Window
         content.Children.Add(surface);
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
         surface.PanelOcclusions = () => PanelOcclusions(cell);
+        nativeAuthAction.Click += (_, _) => Guard(() => AddNativeAuthenticator(cell));
         chatAction.Click += (_, _) => Guard(() => AddChat(cell));
         authAction.Click += async (_, _) =>
         {
@@ -635,6 +660,7 @@ public partial class MainWindow : Window
             assignment.AuthenticatorCodesOnly = codesAction.IsChecked; ApplyAuthenticatorView(cell);
         });
         cropAction.Click += (_, _) => Guard(() => ConfigureAuthenticatorView(cell));
+        movieAction.Click += (_, _) => Guard(() => AddMovie(cell));
         musicAction.Click += (_, _) => Guard(() => AddMusic(cell));
         browserAction.Click += (_, _) => Guard(() =>
         {
@@ -658,16 +684,20 @@ public partial class MainWindow : Window
         if (panel.Timers.ContainsKey(i)) AttachTimer(cell);
         if (panel.Browsers.ContainsKey(i)) AttachBrowser(cell);
         if (panel.Music.ContainsKey(i)) AttachMusic(cell);
+        if (panel.Movies.ContainsKey(i)) AttachMovie(cell);
         if (panel.Chats.ContainsKey(i)) AttachChat(cell);
+        if (panel.Authenticators.ContainsKey(i)) AttachNativeAuthenticator(cell);
         options.Opened += (_, _) =>
         {
-            release.IsEnabled = IsOccupied(cell) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
+            release.IsEnabled = IsOccupied(cell) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
             browserAction.IsEnabled = !IsOccupied(cell);
             musicAction.IsEnabled = !IsOccupied(cell);
+            movieAction.IsEnabled = !IsOccupied(cell);
             chatAction.IsEnabled = !IsOccupied(cell);
             omniAction.IsEnabled = !IsOccupied(cell);
             gitAction.IsEnabled = !IsOccupied(cell);
             authAction.IsEnabled = !IsOccupied(cell);
+            nativeAuthAction.IsEnabled = !IsOccupied(cell);
             bool authenticator = cell.Surface.Lease?.Window.IsAuthenticator == true;
             codesAction.Visibility = cropAction.Visibility = authenticator ? Visibility.Visible : Visibility.Collapsed;
             codesAction.IsChecked = cell.Panel.Assignments.TryGetValue(cell.Index, out var authAssignment) && authAssignment.AuthenticatorCodesOnly;
@@ -676,7 +706,7 @@ public partial class MainWindow : Window
             assign.IsEnabled = WindowList.SelectedItem is WindowInfo;
             expand.ToolTip = expand.IsEnabled ? "Open this tile in its own resizable panel." : "Assign an app or add a tool to this tile first.";
             assign.ToolTip = assign.IsEnabled ? "Assign the selected sidebar application to this tile." : "Select an application in the sidebar first.";
-            release.ToolTip = cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
+            release.ToolTip = cell.MovieView != null ? "Stop playback and remove MyMovies from the tile." : cell.AuthenticatorView != null ? "Remove this authenticator tile. The encrypted vault and accounts are retained." : cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
                 release.IsEnabled ? "Return the app to the desktop and clear this assignment." : "No app is assigned to this tile.";
         };
         expand.Click += (_, _) => Guard(() => TogglePlayer(cell));
@@ -786,7 +816,7 @@ public partial class MainWindow : Window
                     c.Index == DefaultTools.Slot(tool));
                 if (cell == null)
                     continue;
-                if (cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
+                if (cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
                     (cell.Panel.Assignments.TryGetValue(cell.Index, out var explicitAssignment) && explicitAssignment.ExplicitTool)) continue;
                 if (tool == DefaultToolKind.Omni && cell.OmniView != null)
                 {
@@ -1005,6 +1035,27 @@ public partial class MainWindow : Window
         UpdateLabel(cell);
     }
 
+    void AddNativeAuthenticatorTool(object sender, RoutedEventArgs e) => Guard(() => AddNativeAuthenticator(EmptyToolCell()));
+
+    void AddNativeAuthenticator(Cell cell)
+    {
+        if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for Perch Authenticator.");
+        cell.Panel.Authenticators[cell.Index] = new AuthenticatorTile();
+        AttachNativeAuthenticator(cell);
+    }
+
+    void AttachNativeAuthenticator(Cell cell, Perch.Authenticator.AuthenticatorVault? testVault = null)
+    {
+        var settings = cell.Panel.Authenticators[cell.Index];
+        Release(cell, true);
+        cell.Panel.Authenticators[cell.Index] = settings;
+        cell.AuthenticatorView = new AuthenticatorTileView(testVault);
+        ((Grid)cell.Surface.Parent).Children.Add(cell.AuthenticatorView);
+        cell.Hint.Visibility = Visibility.Collapsed;
+        cell.ExpandAction.IsEnabled = true;
+        UpdateLabel(cell);
+    }
+
     void AddChatTool(object sender, RoutedEventArgs e) => Guard(() => AddChat(EmptyToolCell()));
 
     void AddChat(Cell cell)
@@ -1021,6 +1072,29 @@ public partial class MainWindow : Window
         cell.Panel.Chats[cell.Index] = settings;
         cell.ChatView = new ChatTileView(settings);
         ((Grid)cell.Surface.Parent).Children.Add(cell.ChatView);
+        cell.Hint.Visibility = Visibility.Collapsed;
+        cell.ExpandAction.IsEnabled = true;
+        UpdateLabel(cell);
+    }
+
+    void AddMovieTool(object sender, RoutedEventArgs e) => Guard(() => AddMovie(EmptyToolCell()));
+
+    void AddMovie(Cell cell)
+    {
+        if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for MyMovies.");
+        cell.Panel.Movies[cell.Index] = new MovieTile();
+        AttachMovie(cell);
+    }
+
+    void AttachMovie(Cell cell)
+    {
+        var settings = cell.Panel.Movies[cell.Index];
+        Release(cell, true);
+        cell.Panel.Movies[cell.Index] = settings;
+        var view = new MovieTileView(settings);
+        cell.MovieView = view;
+        view.TitleChanged += () => { if (cell.MovieView == view) UpdateLabel(cell); };
+        ((Grid)cell.Surface.Parent).Children.Add(view);
         cell.Hint.Visibility = Visibility.Collapsed;
         cell.ExpandAction.IsEnabled = true;
         UpdateLabel(cell);
@@ -1373,7 +1447,9 @@ public partial class MainWindow : Window
         panel.Rows = rows;
         foreach (int key in panel.Assignments.Keys.Where(k => k >= capacity).ToList()) panel.Assignments.Remove(key);
         foreach (int key in panel.Timers.Keys.Where(k => k >= capacity).ToList()) panel.Timers.Remove(key);
+        foreach (int key in panel.Authenticators.Keys.Where(k => k >= capacity).ToList()) panel.Authenticators.Remove(key);
         foreach (int key in panel.Chats.Keys.Where(k => k >= capacity).ToList()) panel.Chats.Remove(key);
+        foreach (int key in panel.Movies.Keys.Where(k => k >= capacity).ToList()) panel.Movies.Remove(key);
         foreach (int key in panel.Music.Keys.Where(k => k >= capacity).ToList()) panel.Music.Remove(key);
         foreach (int key in panel.Browsers.Keys.Where(k => k >= capacity).ToList()) panel.Browsers.Remove(key);
         while (layout.Grid.RowDefinitions.Count > rows) layout.Grid.RowDefinitions.RemoveAt(layout.Grid.RowDefinitions.Count - 1);
@@ -1580,7 +1656,9 @@ public partial class MainWindow : Window
         {
             if (closing || profile != restoringProfile) return;
             if (!cells.Contains(c)) continue;
+            if (!IsOccupied(c) && c.Panel.Authenticators.ContainsKey(c.Index)) AttachNativeAuthenticator(c);
             if (!IsOccupied(c) && c.Panel.Chats.ContainsKey(c.Index)) AttachChat(c);
+            if (!IsOccupied(c) && c.Panel.Movies.ContainsKey(c.Index)) AttachMovie(c);
             if (!IsOccupied(c) && c.Panel.Music.ContainsKey(c.Index)) AttachMusic(c);
             if (!IsOccupied(c) && c.Panel.Browsers.ContainsKey(c.Index))
             {
@@ -1716,6 +1794,21 @@ public partial class MainWindow : Window
         {
             menu.IsOpen = false;
         }
+    }
+
+    internal void RunNativeAuthenticatorSmokeTest(Perch.Authenticator.AuthenticatorVault vault)
+    {
+        AddPanel(this, new RoutedEventArgs()); var cell = cells.First();
+        cell.Panel.Authenticators[cell.Index] = new AuthenticatorTile();
+        AttachNativeAuthenticator(cell, vault);
+        var view = cell.AuthenticatorView;
+        UpdateLayout(); TogglePlayer(cell); ReturnPlayer(cell);
+        if (cell.AuthenticatorView != view) throw new Exception("Native authenticator Expand/Return replaced the view.");
+        vault.Lock();
+        if (view == null || !view.IsLocked) throw new Exception("Native authenticator retained an unlocked view.");
+        Release(cell, true);
+        if (cell.Panel.Authenticators.ContainsKey(cell.Index) || IsOccupied(cell)) throw new Exception("Native authenticator release retained its tile.");
+        if (!vault.Exists) throw new Exception("Removing a tile deleted the vault.");
     }
 
     internal void RunPanelOverlapSmokeTest()
