@@ -81,6 +81,14 @@ public partial class App : Application
                         WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
                         Left = -10000, WindowStartupLocation = WindowStartupLocation.Manual };
                     window.Show(); window.UpdateLayout();
+                    var sampleArt = new System.Windows.Media.DrawingImage(new System.Windows.Media.GeometryDrawing(
+                        System.Windows.Media.Brushes.Coral, null, new System.Windows.Media.RectangleGeometry(new Rect(0, 0, 1000, 1000))));
+                    view.SetArtwork(sampleArt);
+                    foreach (var dimensions in new[] { (298, 280), (870, 290), (520, 440), size })
+                    {
+                        window.Width = dimensions.Item1; window.Height = dimensions.Item2;
+                        window.UpdateLayout(); view.VerifyArtworkLayout();
+                    }
                     var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(size.Item1, size.Item2, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
                     bitmap.Render(window);
                     var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();

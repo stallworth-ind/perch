@@ -2,6 +2,9 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using StorageFile = Windows.Storage.StorageFile;
+using Windows.Storage.FileProperties;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
@@ -30,6 +33,9 @@ internal sealed class MusicTileView : UserControl, IDisposable
     readonly ComboBox tracks = new() { DisplayMemberPath = "Name", Height = 24, MaxDropDownHeight = 180, Visibility = Visibility.Collapsed, ToolTip = "Choose a track" };
     readonly Slider seek = new() { Minimum = 0, Maximum = 1, ToolTip = "Seek" };
     readonly Button play;
+    readonly Grid artworkArea = new() { ClipToBounds = true, Background = new SolidColorBrush(Color.FromRgb(20, 30, 44)) };
+    readonly ImageBrush artwork = new() { Opacity = 0.18, Stretch = Stretch.UniformToFill };
+    int artworkGeneration;
     bool playing, updating, disposed;
     int generation;
     static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase) { ".mp3", ".wav", ".wma", ".m4a", ".aac", ".flac" };
@@ -47,13 +53,16 @@ internal sealed class MusicTileView : UserControl, IDisposable
         folder.Text = settings.Folder; top.Children.Add(folder);
         folder.KeyDown += async (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) await LoadFolder(); };
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
+        // A background brush never contributes the album's pixel size to layout.
+        var playback = new DockPanel();
+        artworkArea.Children.Add(playback); root.Children.Add(artworkArea);
         var bottom = new StackPanel();
         bottom.Children.Add(seek); bottom.Children.Add(time);
         var volume = new Slider { Minimum = 0, Maximum = 1, Value = settings.Volume, Width = 85, ToolTip = "Volume" };
         volume.ValueChanged += (_, _) => player.Volume = settings.Volume = volume.Value;
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         row.Children.Add(new TextBlock { Text = "Volume", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4) }); row.Children.Add(volume);
-        bottom.Children.Add(row); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
+        bottom.Children.Add(row); DockPanel.SetDock(bottom, Dock.Bottom); playback.Children.Add(bottom);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var body = new StackPanel();
         var trackHeader = new Grid { Height = 24 };
@@ -75,7 +84,7 @@ internal sealed class MusicTileView : UserControl, IDisposable
             tracks.IsDropDownOpen = true;
         }), HorizontalAlignment.Center, VerticalAlignment.Top);
         wheel.MouseWheel += (_, e) => { player.Volume = settings.Volume = volume.Value = Math.Clamp(volume.Value + Math.Sign(e.Delta) * 0.05, 0, 1); e.Handled = true; };
-        body.Children.Add(wheel); scroll.Content = body; root.Children.Add(scroll); Content = root;
+        body.Children.Add(wheel); scroll.Content = body; playback.Children.Add(scroll); Content = root;
         tracks.SelectionChanged += (_, _) => { if (tracks.SelectedItem is Track track) Open(track); };
         seek.ValueChanged += (_, _) => { if (!updating && player.NaturalDuration.HasTimeSpan) player.Position = TimeSpan.FromSeconds(seek.Value); };
         player.MediaOpened += (_, _) => { seek.Maximum = Math.Max(1, player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan.TotalSeconds : 1); Refresh(); };
@@ -93,6 +102,7 @@ internal sealed class MusicTileView : UserControl, IDisposable
     async Task LoadFolder()
     {
         int request = ++generation;
+        artworkGeneration++; SetArtwork(null);
         string path = Environment.ExpandEnvironmentVariables(folder.Text.Trim().Trim('"'));
         Stop(); status.Text = "SCANNING…";
         try
@@ -110,7 +120,60 @@ internal sealed class MusicTileView : UserControl, IDisposable
     void Open(Track track)
     {
         player.Close(); title.Text = track.Name; title.ToolTip = track.Path;
-        player.Open(new Uri(track.Path)); player.Play(); playing = true; play.Content = "\u2161"; status.Text = "PLAYING";
+        _ = LoadArtwork(track.Path); player.Open(new Uri(track.Path)); player.Play(); playing = true; play.Content = "\u2161"; status.Text = "PLAYING";
+    }
+    internal void SetArtwork(ImageSource? image)
+    {
+        artwork.ImageSource = image;
+        artworkArea.Background = image == null ? new SolidColorBrush(Color.FromRgb(20, 30, 44)) : artwork;
+    }
+    internal void VerifyArtworkLayout()
+    {
+        var origin = artworkArea.TranslatePoint(new Point(), this);
+        var end = artworkArea.TranslatePoint(new Point(artworkArea.ActualWidth, artworkArea.ActualHeight), this);
+        var directoryEnd = folder.TranslatePoint(new Point(0, folder.ActualHeight), this);
+        if (origin.Y < directoryEnd.Y || end.Y > ActualHeight + 1 || end.X > ActualWidth + 1)
+            throw new Exception("Album artwork extends outside the playback area.");
+        if (seek.ActualWidth > artworkArea.ActualWidth + 1 || !play.IsVisible)
+            throw new Exception("Music controls do not fit the artwork area.");
+    }
+    async Task LoadArtwork(string path)
+    {
+        int request = ++artworkGeneration;
+        SetArtwork(null);
+        try
+        {
+            var image = await Task.Run(async () =>
+            {
+                var file = await StorageFile.GetFileFromPathAsync(path);
+                using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.MusicView, 800);
+                if (thumbnail is { Type: ThumbnailType.Image })
+                {
+                    using var stream = thumbnail.AsStreamForRead();
+                    return DecodeArtwork(stream);
+                }
+                foreach (var name in new[] { "cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png" })
+                {
+                    string cover = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, name);
+                    if (!File.Exists(cover)) continue;
+                    using var stream = File.OpenRead(cover);
+                    return DecodeArtwork(stream);
+                }
+                return null;
+            });
+            if (!disposed && request == artworkGeneration) SetArtwork(image);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Runtime.InteropServices.COMException)
+        {
+            // Missing or unreadable artwork must never interrupt playback.
+        }
+    }
+    static BitmapImage DecodeArtwork(Stream stream)
+    {
+        var image = new BitmapImage();
+        image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
+        image.DecodePixelWidth = 800; image.StreamSource = stream; image.EndInit(); image.Freeze();
+        return image;
     }
     void Toggle()
     {
@@ -131,5 +194,5 @@ internal sealed class MusicTileView : UserControl, IDisposable
         static string Format(TimeSpan value) => value.TotalHours >= 1 ? value.ToString(@"h\:mm\:ss") : value.ToString(@"m\:ss");
         time.Text = $"{Format(player.Position)} / {Format(player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan : TimeSpan.Zero)}";
     }
-    public void Dispose() { disposed = true; generation++; tick.Stop(); player.Close(); }
+    public void Dispose() { disposed = true; generation++; artworkGeneration++; tick.Stop(); player.Close(); SetArtwork(null); }
 }

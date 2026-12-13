@@ -214,7 +214,9 @@ Run `WorkspaceHost.exe --movie-self-test` to check actual playback of a generate
 
 Choose **View > Tools > MyTunes** or **tile menu > Add MyTunes**. Paste a local folder path and click **Load** (or press Enter) to scan it and its subfolders. Click the music-note button to open a track dropdown and select a song, or press Play to start the first track. The selector shows one song in the title area, keeping the dial and playback controls visible. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
 
-The player uses the timer's dark background and cyan ring. Expand/Return keeps playback in the same tile. Save the profile to retain the folder and volume; reopening scans the folder without starting playback. Release stops playback and removes the player. MP3, WAV, WMA, M4A, AAC, and FLAC files are listed; playback support depends on installed Windows codecs. Files are ordered by path, and playback stops after the last track.
+The player uses the timer's dark background and cyan ring. The selected song's local album artwork appears as an 18%-opacity watermark below the folder controls, behind the song selector, dial, and playback controls. It fills and crops to the playback area as the panel resizes, without changing control sizes. Artwork comes from Windows' music thumbnail, with `cover.jpg`, `folder.jpg`, `front.jpg`, `cover.png`, and `folder.png` beside the song as fallbacks. No online artwork lookup is performed; missing artwork leaves the dark background. Run `WorkspaceHost.exe --music-layout-test` for compact, wide, and expanded artwork-boundary checks and synthetic previews.
+
+Expand/Return keeps playback in the same tile. Save the profile to retain the folder and volume; reopening scans the folder without starting playback. Release stops playback and removes the player. MP3, WAV, WMA, M4A, AAC, and FLAC files are listed; playback support depends on installed Windows codecs. Files are ordered by path, and playback stops after the last track.
 
 ## Timers
 
@@ -248,7 +250,6 @@ For future showcase screenshots, capture three layouts with one clear game focal
 These ideas are planned concepts, not available features:
 
 - **Game panel:** optional FPS, frame-time, and other diagnostics. Actual game FPS needs a frame-monitoring source; the panel's refresh rate is not a game FPS measurement.
-- **Music artwork:** show the current song's album art at low opacity over a consistent dark background, keeping controls readable across different covers. Use the default background when artwork is unavailable.
 - **Session panel:** play time, a current objective, and an optional break timer.
 
 ## Project layout
