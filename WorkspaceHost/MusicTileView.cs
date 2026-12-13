@@ -27,6 +27,10 @@ internal sealed class MusicTileView : UserControl, IDisposable
     readonly MediaPlayer player = new();
     readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly TextBox folder = new() { MinWidth = 40, ToolTip = "Local music folder path" };
+    readonly TextBox search = new() { MinWidth = 30, ToolTip = "Search songs in the loaded music folder and its subfolders", VerticalContentAlignment = VerticalAlignment.Center };
+    Track[] library = Array.Empty<Track>();
+    Track? currentTrack;
+    bool filtering;
     readonly TextBlock title = new() { Text = "Choose your music", FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center };
     readonly TextBlock status = new() { Text = "READY", Foreground = new SolidColorBrush(Color.FromRgb(99, 197, 218)), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 10 };
     readonly TextBlock time = new() { Text = "0:00 / 0:00", HorizontalAlignment = HorizontalAlignment.Center };
@@ -47,10 +51,19 @@ internal sealed class MusicTileView : UserControl, IDisposable
         Foreground = Brushes.WhiteSmoke;
         player.Volume = settings.Volume;
         var root = new DockPanel { Margin = new Thickness(8) };
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+        var top = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         var load = Button("Load", "Scan folder and subfolders", async () => await LoadFolder());
-        DockPanel.SetDock(load, Dock.Right); top.Children.Add(load);
+        Grid.SetColumn(load, 1); top.Children.Add(load);
         folder.Text = settings.Folder; top.Children.Add(folder);
+        var searchLabel = new TextBlock { Text = "Search", Margin = new Thickness(5, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(searchLabel, 2); top.Children.Add(searchLabel);
+        Grid.SetColumn(search, 3); top.Children.Add(search);
+        System.Windows.Automation.AutomationProperties.SetName(search, "Search loaded music folder");
+        search.TextChanged += (_, _) => FilterTracks();
         folder.KeyDown += async (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) await LoadFolder(); };
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         // A background brush never contributes the album's pixel size to layout.
@@ -85,7 +98,7 @@ internal sealed class MusicTileView : UserControl, IDisposable
         }), HorizontalAlignment.Center, VerticalAlignment.Top);
         wheel.MouseWheel += (_, e) => { player.Volume = settings.Volume = volume.Value = Math.Clamp(volume.Value + Math.Sign(e.Delta) * 0.05, 0, 1); e.Handled = true; };
         body.Children.Add(wheel); scroll.Content = body; playback.Children.Add(scroll); Content = root;
-        tracks.SelectionChanged += (_, _) => { if (tracks.SelectedItem is Track track) Open(track); };
+        tracks.SelectionChanged += (_, _) => { if (!filtering && tracks.SelectedItem is Track track) Open(track); };
         seek.ValueChanged += (_, _) => { if (!updating && player.NaturalDuration.HasTimeSpan) player.Position = TimeSpan.FromSeconds(seek.Value); };
         player.MediaOpened += (_, _) => { seek.Maximum = Math.Max(1, player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan.TotalSeconds : 1); Refresh(); };
         player.MediaEnded += (_, _) => { if (tracks.SelectedIndex + 1 < tracks.Items.Count) Step(1); else Stop(); };
@@ -111,7 +124,8 @@ internal sealed class MusicTileView : UserControl, IDisposable
             var files = await Task.Run(() => Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).Where(p => Extensions.Contains(System.IO.Path.GetExtension(p))).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(p => new Track(p)).ToArray());
             if (disposed || request != generation) return;
             settings.Folder = path;
-            tracks.ItemsSource = files;
+            currentTrack = null;
+            library = files; FilterTracks();
             title.Text = "Choose a track";
             status.Text = files.Length == 0 ? "No supported music files found." : $"{files.Length} TRACKS · READY";
         }
@@ -119,8 +133,33 @@ internal sealed class MusicTileView : UserControl, IDisposable
     }
     void Open(Track track)
     {
+        currentTrack = track;
         player.Close(); title.Text = track.Name; title.ToolTip = track.Path;
         _ = LoadArtwork(track.Path); player.Open(new Uri(track.Path)); player.Play(); playing = true; play.Content = "\u2161"; status.Text = "PLAYING";
+    }
+    void FilterTracks()
+    {
+        string query = search.Text.Trim();
+        var matches = library.Where(track => track.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        filtering = true;
+        try { tracks.ItemsSource = matches; tracks.SelectedItem = matches.Contains(currentTrack) ? currentTrack : null; }
+        finally { filtering = false; }
+        tracks.ToolTip = matches.Length == 0 ? "No matching songs in the loaded folder." : $"{matches.Length} of {library.Length} songs";
+        if (query.Length > 0) { title.Visibility = Visibility.Collapsed; tracks.Visibility = Visibility.Visible; }
+    }
+    internal void VerifyDirectorySearch()
+    {
+        library = new[] { new Track(@"C:\Music\First Song.mp3"), new Track(@"C:\Music\Album\Second Song.mp3") };
+        currentTrack = library[0];
+        search.Text = "SECOND";
+        if (tracks.Items.Count != 1 || tracks.SelectedItem != null || currentTrack != library[0])
+            throw new Exception("Directory search did not filter case-insensitively while preserving the current track.");
+        search.Text = "missing";
+        if (tracks.Items.Count != 0) throw new Exception("Unmatched directory search retained results.");
+        search.Clear();
+        if (tracks.Items.Count != 2 || tracks.SelectedItem as Track != currentTrack || playing)
+            throw new Exception("Clearing search lost the current track or started playback.");
+        library = Array.Empty<Track>(); currentTrack = null; FilterTracks();
     }
     internal void SetArtwork(ImageSource? image)
     {
@@ -177,7 +216,7 @@ internal sealed class MusicTileView : UserControl, IDisposable
     }
     void Toggle()
     {
-        if (tracks.SelectedIndex < 0) { if (tracks.Items.Count > 0) tracks.SelectedIndex = 0; return; }
+        if (currentTrack == null) { if (tracks.Items.Count > 0) tracks.SelectedIndex = 0; return; }
         if (playing) player.Pause(); else player.Play();
         playing = !playing; play.Content = playing ? "\u2161" : "\u25B6"; status.Text = playing ? "PLAYING" : "PAUSED";
     }

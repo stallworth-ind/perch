@@ -76,6 +76,7 @@ public partial class App : Application
                 foreach (var size in new[] { (298, 280), (520, 440) })
                 {
                     using var view = new MusicTileView(new MusicTile());
+                    view.VerifyDirectorySearch();
                     var window = new Window { Content = view, Width = size.Item1, Height = size.Item2,
                         Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(20, 30, 44)),
                         WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
