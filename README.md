@@ -4,6 +4,12 @@ Perch is a Windows desktop workspace that organizes running apps into a customiz
 
 **Status: prototype (0.13.1). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
 
+## Demo scope and project direction
+
+The demo will showcase Perch with Omni and Authenticator embedded in the workspace. Omni and Authenticator will become separate projects; for now, both are embedded in Perch for the prototype and demo. Perch provides the workspace and app hosting, Omni provides process and network diagnostics, and Authenticator provides account codes and an encrypted vault.
+
+Prototype features are frozen for the demo.
+
 ## Prototype 0.13.1 verified fixes
 
 - **MyTunes track selection:** replaced the expanding track list with a single-song dropdown in the song-title area, keeping the dial and playback controls visible. Verified in use after restarting Perch, including arrow-key track selection.
@@ -90,6 +96,8 @@ Use **Configure** on a panel to edit its name, columns, and rows. Use **X** to c
 Save a profile to retain panel positions and sizes. Open it through **File > Profiles > Open**, then **Restore assignments** to reattach running apps. Older profiles open in their original weighted column arrangement and can then be moved freely. The Players/Tools layouts remain available under **Layout > Presets**. Optional automatic tools still use the named Tools panel.
 
 New panels open in front of existing panels, including docked native games and browser PiP. Overlapping native content is clipped so the foreground panel's title, controls, and tiles stay accessible. Select a panel from the panel selector to bring it forward without moving other panels. Moving or closing the foreground panel reveals the content underneath. `WorkspaceHost.exe --panel-self-test` checks this with isolated native fixtures and writes results to `%TEMP%\perch-panel-self-test.txt`.
+
+In **Configure**, select **Tab** beside **Enable resize dividers** to show a panel's tiles as tabs. Tabs are off by default. **+** adds a tab and opens its tile options; each panel allows up to five tabs, and **+** hides at five. Right-click a tab and choose **Close tab** to release its contents (one tab always remains). Switching tabs retains hosted apps and tool state. Profiles save tab order and the selected tab. Turning Tab off restores the grid, expanding its columns when needed to retain the tabs' contents. Move contents from slots 6 and above before enabling tabs.
 
 
 ## Run

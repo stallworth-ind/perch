@@ -56,7 +56,7 @@ internal sealed class MusicTileView : UserControl, IDisposable
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         folder.Text = settings.Folder; top.Children.Add(folder);
-        var searchLabel = new TextBlock { Text = "Search", Margin = new Thickness(5, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        var searchLabel = new TextBlock { Text = "Seek", Margin = new Thickness(5, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(searchLabel, 1); top.Children.Add(searchLabel);
         Grid.SetColumn(search, 2); top.Children.Add(search);
         System.Windows.Automation.AutomationProperties.SetName(search, "Search loaded music folder");

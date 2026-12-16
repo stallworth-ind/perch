@@ -23,7 +23,8 @@ public partial class MainWindow
             cell.Tile.Margin = margin;
             if (expandedCells.TryGetValue(cell, out var expanded)) expanded.Placeholder.Margin = margin;
         }
-        if (!panel.EnableResizeDividers) return;
+        ConfigurePanelTabs(panel);
+        if (!panel.EnableResizeDividers || panel.EnableTabs) return;
         void Add(bool column, int index)
         {
             var divider = new Thumb
@@ -104,6 +105,7 @@ public partial class MainWindow
             bool rejected = false;
             try { saved.Validate(); } catch (System.IO.InvalidDataException) { rejected = true; }
             if (!rejected) throw new Exception("Profile accepted invalid divider proportions.");
+            host.RunPanelTabsSmokeTest(panel, cell);
         }
         finally { host.RestoreAppsBeforeExit(); host.Close(); }
     }

@@ -538,6 +538,7 @@ public partial class MainWindow : Window
         var shell = new Grid();
         frame.Child = shell;
         shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         shell.RowDefinitions.Add(new RowDefinition());
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
         var header = new DockPanel { Background = new SolidColorBrush(Color.FromRgb(30, 42, 59)) };
@@ -567,14 +568,18 @@ public partial class MainWindow : Window
         };
         // A transparent background makes the entire title a drag target.
 
-        var grid = new Grid(); Grid.SetRow(grid, 1); shell.Children.Add(grid);
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
+        var tabScroll = new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        tabScroll.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = strip });
+        Grid.SetRow(tabScroll, 1); shell.Children.Add(tabScroll);
+        var grid = new Grid { Tag = strip }; Grid.SetRow(grid, 2); shell.Children.Add(grid);
         panelLayouts[panel] = (grid, title);
         for (int r = 0; r < panel.Rows; r++) grid.RowDefinitions.Add(new RowDefinition());
         for (int c = 0; c < panel.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition());
-        for (int i = 0; i < panel.Rows * panel.Columns; i++) CreateCell(panel, i, grid);
+        for (int i = 0; i < panel.Capacity; i++) CreateCell(panel, i, grid);
         ConfigureDividers(panel);
         var resize = new System.Windows.Controls.Primitives.Thumb { Width = 18, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.SizeNWSE, ToolTip = "Drag to resize panel" };
-        Grid.SetRow(resize, 2); shell.Children.Add(resize);
+        Grid.SetRow(resize, 3); shell.Children.Add(resize);
         resize.DragStarted += (_, _) => SelectPanel(panel);
         resize.DragDelta += (_, e) =>
         {
@@ -845,7 +850,7 @@ public partial class MainWindow : Window
                     continue;
                 }
                 var cell = cells.FirstOrDefault(c => c.Panel.Name.Equals("Tools", StringComparison.OrdinalIgnoreCase) &&
-                    c.Index == DefaultTools.Slot(tool));
+                    c.Index == DefaultTools.Slot(tool) && (!c.Panel.EnableTabs || c.Panel.TabOrder.Contains(c.Index)));
                 if (cell == null)
                     continue;
                 if (cell.Panel.Calculators.ContainsKey(cell.Index) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
@@ -1382,6 +1387,7 @@ public partial class MainWindow : Window
         UpdateLayout();
         cell.Surface.ReturnToGrid();
         expandedCells.Remove(cell);
+        ConfigurePanelTabs(cell.Panel);
         cell.ExpandAction.Header = "_Expand";
         expanded.Window.Close();
         cell.Surface.QueueGameActivation();
@@ -1469,11 +1475,11 @@ public partial class MainWindow : Window
         int columns = (int)ColumnsChoice.SelectedItem;
         int rows = (int)RowsChoice.SelectedItem;
         var panel = profile.Panels[i];
-        if (panel.Columns == columns && panel.Rows == rows) return;
+        if (panel.Columns == columns && panel.Rows == rows && cells.Count(c => c.Panel == panel) == panel.Capacity) return;
         CaptureWeights();
         layoutGeneration++;
         var layout = panelLayouts[panel];
-        int capacity = columns * rows;
+        int capacity = panel.EnableTabs ? 5 : columns * rows;
         int released = 0;
         // Keep surviving cells, their HWND anchors, leases, dashboards and popouts.
         foreach (var cell in cells.Where(c => c.Panel == panel && c.Index >= capacity).ToList())
@@ -1645,18 +1651,26 @@ public partial class MainWindow : Window
         body.Children.Add(new TextBlock { Text = "Panel name" }); body.Children.Add(name);
         var columns = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
         var rows = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
-        var dividers = new CheckBox { Content = "Enable resize dividers", IsChecked = false, Margin = new Thickness(3, 8, 3, 3) };
+        var dividers = new CheckBox { Content = "Enable resize dividers", Foreground = Foreground, IsChecked = false, Margin = new Thickness(3, 8, 3, 3) };
+        var tabOption = new CheckBox { Content = "Tab", Foreground = Foreground, Margin = new Thickness(12, 8, 3, 3) };
         foreach (var pair in new[] { ("Panel", choose), ("Columns", columns), ("Rows", rows) })
         { body.Children.Add(new TextBlock { Text = pair.Item1 }); body.Children.Add(pair.Item2); }
-        body.Children.Add(dividers);
+        var layoutOptions = new StackPanel { Orientation = Orientation.Horizontal };
+        layoutOptions.Children.Add(dividers); layoutOptions.Children.Add(tabOption);
+        body.Children.Add(layoutOptions);
         choose.SelectionChanged += (_, _) => { int i = choose.SelectedIndex; if (i < 0) return;
             name.Text = profile.Panels[i].Name; PanelChoice.SelectedIndex = i; columns.SelectedItem = profile.Panels[i].Columns; rows.SelectedItem = profile.Panels[i].Rows;
-            dividers.IsChecked = profile.Panels[i].EnableResizeDividers; };
+            dividers.IsChecked = profile.Panels[i].EnableResizeDividers;
+            tabOption.IsChecked = profile.Panels[i].EnableTabs; };
         choose.SelectedIndex = Math.Max(0, PanelChoice.SelectedIndex);
         var dialog = OptionsDialog("Configure panels", body);
         var apply = new Button { Content = "Apply grid", IsDefault = true };
         apply.Click += (_, _) => { if (string.IsNullOrWhiteSpace(name.Text) || choose.SelectedIndex < 0) return;
             var panel = profile.Panels[choose.SelectedIndex];
+            bool disablingTabs = panel.EnableTabs && tabOption.IsChecked != true;
+            if (!SetPanelTabMode(panel, tabOption.IsChecked == true)) return;
+            if (disablingTabs && (int)columns.SelectedItem * (int)rows.SelectedItem < panel.TabOrder.Max() + 1)
+                columns.SelectedItem = Math.Min(6, (int)Math.Ceiling((panel.TabOrder.Max() + 1d) / (int)rows.SelectedItem));
             panel.Name = name.Text.Trim();
             panel.EnableResizeDividers = dividers.IsChecked == true;
             PanelChoice.ItemsSource = profile.Panels.Select(p => p.Name).ToList();

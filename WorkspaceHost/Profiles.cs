@@ -19,6 +19,11 @@ public sealed class PanelProfile
     public int Columns { get; set; } = 2;
     public int Rows { get; set; } = 3;
     public bool EnableResizeDividers { get; set; }
+    public bool EnableTabs { get; set; }
+    public List<int> TabOrder { get; set; } = new() { 0 };
+    public int SelectedTab { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Capacity => EnableTabs ? 5 : Columns * Rows;
     public List<double> ColumnProportions { get; set; } = new();
     public List<double> RowProportions { get; set; } = new();
     public double Weight { get; set; } = 2;
@@ -65,6 +70,10 @@ public sealed class Profile
             throw new InvalidDataException("A profile needs a name and 0-6 panels.");
         foreach (var p in Panels)
         {
+            if (p != null && (p.TabOrder == null || p.TabOrder.Count is < 1 or > 5 ||
+                p.TabOrder.Distinct().Count() != p.TabOrder.Count || p.TabOrder.Any(i => i is < 0 or > 4) ||
+                (p.EnableTabs && !p.TabOrder.Contains(p.SelectedTab))))
+                throw new InvalidDataException("Invalid panel tabs.");
             if (p != null && (p.ColumnProportions == null || p.RowProportions == null ||
                 (p.ColumnProportions.Count != 0 && p.ColumnProportions.Count != p.Columns) ||
                 (p.RowProportions.Count != 0 && p.RowProportions.Count != p.Rows) ||
@@ -72,13 +81,18 @@ public sealed class Profile
                 throw new InvalidDataException("Invalid panel divider proportions.");
             if (p == null || p.Assignments == null || p.Timers == null || p.Browsers == null || p.Music == null || p.Movies == null || p.Chats == null || p.Authenticators == null)
                 throw new InvalidDataException("Invalid panel settings.");
+            if (p.EnableTabs && p.Assignments.Keys.Concat(p.Timers.Keys).Concat(p.Browsers.Keys)
+                .Concat(p.Music.Keys).Concat(p.Movies.Keys).Concat(p.Chats.Keys).Concat(p.Authenticators.Keys)
+                .Concat(p.Calculators?.Keys ?? Enumerable.Empty<int>()).Concat(p.Entertainment?.Keys ?? Enumerable.Empty<int>())
+                .Any(i => !p.TabOrder.Contains(i)))
+                throw new InvalidDataException("Panel contents must belong to an existing tab.");
             // Legacy external-tool marker: retain the window as an ordinary assignment.
             foreach (var assignment in p.Assignments.Values.Where(a => a != null && (int?)a.DefaultTool == 3))
             {
                 assignment.DefaultTool = null;
                 assignment.ExplicitTool = false;
             }
-            if (p.Entertainment == null || p.Entertainment.Any(e => e.Key < 0 || e.Key >= p.Columns * p.Rows || e.Value == null ||
+            if (p.Entertainment == null || p.Entertainment.Any(e => e.Key < 0 || e.Key >= p.Capacity || e.Value == null ||
                 p.Assignments.ContainsKey(e.Key) || p.Timers.ContainsKey(e.Key) || p.Browsers.ContainsKey(e.Key) ||
                 p.Music.ContainsKey(e.Key) || p.Movies.ContainsKey(e.Key) || p.Chats.ContainsKey(e.Key) || p.Authenticators.ContainsKey(e.Key)))
                 throw new InvalidDataException("Invalid or overlapping entertainment tile.");
@@ -88,34 +102,34 @@ public sealed class Profile
                     throw new InvalidDataException("Invalid entertainment settings.");
                 entertainment.Music.Validate(); entertainment.Movie.Validate();
             }
-            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
+            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Capacity || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
                 throw new InvalidDataException("Invalid panel dimensions or window assignment.");
             if (string.IsNullOrWhiteSpace(p.Name) || (p.X is { } x && (!double.IsFinite(x) || x < 0 || x > 1)) ||
                 !double.IsFinite(p.Y) || p.Y < 0 || p.Y > 1 || !double.IsFinite(p.Width) || p.Width <= 0 || p.Width > 1 ||
                 !double.IsFinite(p.Height) || p.Height <= 0 || p.Height > 1)
                 throw new InvalidDataException("Invalid panel name or position.");
-            if (p.Timers == null || p.Timers.Any(t => t.Key < 0 || t.Key >= p.Columns * p.Rows || t.Value == null || p.Assignments.ContainsKey(t.Key)))
+            if (p.Timers == null || p.Timers.Any(t => t.Key < 0 || t.Key >= p.Capacity || t.Value == null || p.Assignments.ContainsKey(t.Key)))
                 throw new InvalidDataException("Invalid team timer tile.");
             foreach (var timer in p.Timers.Values) timer.Validate();
-            if (p.Browsers == null || p.Browsers.Any(b => b.Key < 0 || b.Key >= p.Columns * p.Rows || b.Value == null ||
+            if (p.Browsers == null || p.Browsers.Any(b => b.Key < 0 || b.Key >= p.Capacity || b.Value == null ||
                 p.Assignments.ContainsKey(b.Key) || p.Timers.ContainsKey(b.Key)))
                 throw new InvalidDataException("Invalid or overlapping browser tile.");
             foreach (var browser in p.Browsers.Values) browser.Validate();
-            if (p.Music == null || p.Music.Any(m => m.Key < 0 || m.Key >= p.Columns * p.Rows || m.Value == null || p.Assignments.ContainsKey(m.Key) || p.Timers.ContainsKey(m.Key) || p.Browsers.ContainsKey(m.Key)))
+            if (p.Music == null || p.Music.Any(m => m.Key < 0 || m.Key >= p.Capacity || m.Value == null || p.Assignments.ContainsKey(m.Key) || p.Timers.ContainsKey(m.Key) || p.Browsers.ContainsKey(m.Key)))
                 throw new InvalidDataException("Invalid or overlapping music tile.");
             foreach (var music in p.Music.Values) music.Validate();
-            if (p.Chats == null || p.Chats.Any(c => c.Key < 0 || c.Key >= p.Columns * p.Rows || c.Value == null ||
+            if (p.Chats == null || p.Chats.Any(c => c.Key < 0 || c.Key >= p.Capacity || c.Value == null ||
                 p.Assignments.ContainsKey(c.Key) || p.Timers.ContainsKey(c.Key) || p.Browsers.ContainsKey(c.Key) || p.Music.ContainsKey(c.Key)))
                 throw new InvalidDataException("Invalid or overlapping chat tile.");
             foreach (var chat in p.Chats.Values) chat.Validate();
-            if (p.Authenticators == null || p.Authenticators.Any(a => a.Key < 0 || a.Key >= p.Columns * p.Rows || a.Value == null ||
+            if (p.Authenticators == null || p.Authenticators.Any(a => a.Key < 0 || a.Key >= p.Capacity || a.Value == null ||
                 p.Assignments.ContainsKey(a.Key) || p.Timers.ContainsKey(a.Key) || p.Browsers.ContainsKey(a.Key) || p.Music.ContainsKey(a.Key) || p.Chats.ContainsKey(a.Key)))
                 throw new InvalidDataException("Invalid or overlapping authenticator tile.");
-            if (p.Movies == null || p.Movies.Any(m => m.Key < 0 || m.Key >= p.Columns * p.Rows || m.Value == null ||
+            if (p.Movies == null || p.Movies.Any(m => m.Key < 0 || m.Key >= p.Capacity || m.Value == null ||
                 p.Assignments.ContainsKey(m.Key) || p.Timers.ContainsKey(m.Key) || p.Browsers.ContainsKey(m.Key) || p.Music.ContainsKey(m.Key) || p.Chats.ContainsKey(m.Key) || p.Authenticators.ContainsKey(m.Key)))
                 throw new InvalidDataException("Invalid or overlapping movie tile.");
             foreach (var movie in p.Movies.Values) movie.Validate();
-            if (p.Calculators == null || p.Calculators.Any(c => c.Key < 0 || c.Key >= p.Columns * p.Rows || c.Value == null ||
+            if (p.Calculators == null || p.Calculators.Any(c => c.Key < 0 || c.Key >= p.Capacity || c.Value == null ||
                 p.Assignments.ContainsKey(c.Key) || p.Timers.ContainsKey(c.Key) || p.Browsers.ContainsKey(c.Key) ||
                 p.Music.ContainsKey(c.Key) || p.Movies.ContainsKey(c.Key) || p.Chats.ContainsKey(c.Key) ||
                 p.Authenticators.ContainsKey(c.Key) || p.Entertainment.ContainsKey(c.Key)))
