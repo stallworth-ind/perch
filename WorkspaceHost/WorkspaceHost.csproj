@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <Version>0.13.1</Version>
-        <AssemblyVersion>0.13.1.0</AssemblyVersion>
-        <FileVersion>0.13.1.0</FileVersion>
-        <InformationalVersion>0.13.1-prototype</InformationalVersion>
+        <Version>0.14.0</Version>
+        <AssemblyVersion>0.14.0.0</AssemblyVersion>
+        <FileVersion>0.14.0.0</FileVersion>
+        <InformationalVersion>0.14.0-demo</InformationalVersion>
         <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
         <!-- Composition WebView2 needs the Windows SDK projection. Keep the
              existing launcher/output location while targeting Windows 10+. -->
@@ -19,15 +19,15 @@
     </PropertyGroup>
     <ItemGroup>
         <Resource Include="Assets\perch.ico" />
-        <Compile Include="..\Omni\managed\OmniBackend.cs" Link="Omni\OmniBackend.cs" />
+        <Compile Include="..\Roost\managed\RoostBackend.cs" Link="Roost\RoostBackend.cs" />
     </ItemGroup>
     <ItemGroup>
-      <ProjectReference Include="..\Authenticator\Perch.Authenticator.csproj" />
+      <ProjectReference Include="..\Roost\Authenticator\Roost.Authenticator.csproj" />
       <PackageReference Include="ZXing.Net" Version="0.16.11" />
       <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     </ItemGroup>
-    <Target Name="CopyOmniRuntime" AfterTargets="Build">
-        <Copy SourceFiles="..\Omni\build\omni.dll;..\Omni\build\omni-monitor.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('..\Omni\build\omni.dll') And Exists('..\Omni\build\omni-monitor.exe')" />
-        <Warning Text="Omni health is unavailable until Omni\build.cmd has been run." Condition="!Exists('..\Omni\build\omni.dll') Or !Exists('..\Omni\build\omni-monitor.exe')" />
+    <Target Name="CopyRoostRuntime" AfterTargets="Build">
+        <Copy SourceFiles="..\Roost\build\roost.dll;..\Roost\build\roost-monitor.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('..\Roost\build\roost.dll') And Exists('..\Roost\build\roost-monitor.exe')" />
+        <Warning Text="Roost health is unavailable until Roost\build.cmd has been run." Condition="!Exists('..\Roost\build\roost.dll') Or !Exists('..\Roost\build\roost-monitor.exe')" />
     </Target>
 </Project>

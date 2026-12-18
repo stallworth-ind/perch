@@ -68,6 +68,23 @@ public partial class MainWindow
                 }
                 TogglePlayer(cell); ReturnPlayer(cell);
                 if (cell.Surface.Lease != lease) throw new Exception("Entertainment expansion replaced the PiP lease.");
+                foreach (int tab in new[] { 2, 1 })
+                {
+                    view.Select(0); UpdateLayout();
+                    TogglePlayer(cell);
+                    view.Select(tab); UpdateLayout(); ResizeDockedWindows();
+                    if (Native.IsWindowVisible(handle)) throw new Exception("PiP remained visible after selecting a media tab while expanded.");
+                    ReturnPlayer(cell); UpdateLayout(); ResizeDockedWindows();
+                    if (Native.IsWindowVisible(handle) || settings.SelectedTab != tab || cell.Surface.Lease != lease)
+                        throw new Exception("Returning Entertainment showed PiP over the selected media tab.");
+                    TogglePlayer(cell); UpdateLayout(); ResizeDockedWindows();
+                    if (Native.IsWindowVisible(handle) || settings.SelectedTab != tab)
+                        throw new Exception("Expanding Entertainment showed PiP over the selected media tab.");
+                    ReturnPlayer(cell); UpdateLayout();
+                    view.Select(0); UpdateLayout(); ResizeDockedWindows();
+                    if (!Native.IsWindowVisible(handle) || cell.Surface.Lease != lease)
+                        throw new Exception("Returning to the PiP tab lost its window or lease.");
+                }
                 cell.Surface.Release(); view.RefreshPane();
                 if (!Native.IsWindowVisible(handle)) throw new Exception("Entertainment did not restore released PiP visibility.");
             }

@@ -6,7 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using Perch.Authenticator;
+using Roost.Authenticator;
 
 namespace WorkspaceHost;
 
@@ -36,7 +36,7 @@ internal sealed class AuthenticatorTileView : UserControl, IDisposable
         var bar = new DockPanel();
         var menu = new Button { Content = "⋯", Width = 28, ToolTip = "Authenticator accounts, backup, and lock" };
         DockPanel.SetDock(menu, Dock.Right); bar.Children.Add(menu);
-        bar.Children.Add(new TextBlock { Text = "AUTHENTICATOR · PROTOTYPE", FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
+        bar.Children.Add(new TextBlock { Text = "AUTHENTICATOR · DEMO", FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
         DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
         DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }); Content = root;
@@ -251,13 +251,13 @@ internal sealed class AuthenticatorTileView : UserControl, IDisposable
     }
     void Export()
     {
-        var picker = new SaveFileDialog { Title = "Export encrypted authenticator backup", Filter = "Encrypted Perch Authenticator backup|*.perchotp", FileName = "authenticator-backup.perchotp" };
+        var picker = new SaveFileDialog { Title = "Export encrypted authenticator backup", Filter = "Encrypted Roost Authenticator backup|*.perchotp", FileName = "authenticator-backup.perchotp" };
         if (picker.ShowDialog(Window.GetWindow(this)) == true && vault.IsUnlocked)
         { vault.Export(picker.FileName); status.Text = "Encrypted backup saved. Keep your vault passphrase separately; it cannot be recovered by Perch."; }
     }
     void Import()
     {
-        var picker = new OpenFileDialog { Title = "Import encrypted authenticator backup", Filter = "Encrypted Perch Authenticator backup|*.perchotp" };
+        var picker = new OpenFileDialog { Title = "Import encrypted authenticator backup", Filter = "Encrypted Roost Authenticator backup|*.perchotp" };
         if (picker.ShowDialog(Window.GetWindow(this)) != true || !vault.IsUnlocked) return;
         var panel = new StackPanel(); panel.Children.Add(new TextBlock { Text = "Backup passphrase (accounts will be merged)", TextWrapping = TextWrapping.Wrap });
         var password = new PasswordBox { Margin = new Thickness(0, 8, 0, 8), MaxLength = 1024 }; panel.Children.Add(password);

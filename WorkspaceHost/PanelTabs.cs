@@ -6,72 +6,83 @@ namespace WorkspaceHost;
 
 public partial class MainWindow
 {
-    bool SetPanelTabMode(PanelProfile panel, bool enabled)
+    void SetPaneTabMode(PanelProfile panel, int paneIndex, bool enabled)
     {
-        if (panel.EnableTabs == enabled) return true;
-        if (enabled)
-        {
-            var existing = cells.Where(c => c.Panel == panel && IsOccupied(c)).Select(c => c.Index).ToList();
-            var savedSlots = panel.Assignments.Keys.Concat(panel.Timers.Keys).Concat(panel.Browsers.Keys)
-                .Concat(panel.Calculators.Keys).Concat(panel.Authenticators.Keys).Concat(panel.Chats.Keys)
-                .Concat(panel.Music.Keys).Concat(panel.Movies.Keys).Concat(panel.Entertainment.Keys);
-            if (existing.Concat(savedSlots).Any(i => i >= 5))
-            {
-                Status.Text = "Move contents from slots 6 and above before enabling tabs (maximum five).";
-                return false;
-            }
-            panel.TabOrder = Enumerable.Range(0, Math.Min(5, panel.Capacity)).ToList();
-            panel.SelectedTab = panel.TabOrder[0];
-        }
-        panel.EnableTabs = enabled;
-        return true;
+        panel.EnsurePanes();
+        panel.Panes[paneIndex].EnableTabs = enabled;
+        panel.SyncTabSummary();
     }
+
+    StackPanel PaneTabStrip(PanelProfile panel, int paneIndex) =>
+        (StackPanel)panelLayouts[panel].Grid.Children.OfType<ScrollViewer>()
+            .Single(scroll => ReferenceEquals(scroll.Tag, panel.Panes[paneIndex])).Content;
 
     void ConfigurePanelTabs(PanelProfile panel)
     {
+        panel.EnsurePanes();
         var grid = panelLayouts[panel].Grid;
-        var strip = (StackPanel)grid.Tag;
-        strip.Children.Clear();
-        strip.Visibility = panel.EnableTabs ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var oldStrip in grid.Children.OfType<ScrollViewer>().Where(s => s.Tag is PaneProfile).ToList())
+            grid.Children.Remove(oldStrip);
         foreach (var cell in cells.Where(c => c.Panel == panel))
         {
             UIElement tile = expandedCells.TryGetValue(cell, out var expanded) ? expanded.Placeholder : cell.Tile;
-            Grid.SetRow(tile, panel.EnableTabs ? 0 : cell.Index / panel.Columns);
-            Grid.SetColumn(tile, panel.EnableTabs ? 0 : cell.Index % panel.Columns);
-            Grid.SetRowSpan(tile, panel.EnableTabs ? panel.Rows : 1);
-            Grid.SetColumnSpan(tile, panel.EnableTabs ? panel.Columns : 1);
-            tile.Visibility = !panel.EnableTabs || cell.Index == panel.SelectedTab ? Visibility.Visible : Visibility.Hidden;
+            int paneIndex = panel.PaneIndex(cell.Index);
+            tile.Visibility = paneIndex >= 0 && panel.IsSelectedSlot(cell.Index) ? Visibility.Visible : Visibility.Hidden;
+            if (paneIndex < 0) continue;
+            Grid.SetRow(tile, paneIndex / panel.Columns);
+            Grid.SetColumn(tile, paneIndex % panel.Columns);
+            Grid.SetRowSpan(tile, 1); Grid.SetColumnSpan(tile, 1);
+            var margin = new Thickness(1, panel.Panes[paneIndex].EnableTabs ? 32 : 1,
+                panel.EnableResizeDividers && paneIndex % panel.Columns < panel.Columns - 1 ? 7 : 1,
+                panel.EnableResizeDividers && paneIndex / panel.Columns < panel.Rows - 1 ? 7 : 1);
+            cell.Tile.Margin = expanded == null ? margin : new Thickness(1);
+            if (expanded != null) expanded.Placeholder.Margin = margin;
         }
-        if (!panel.EnableTabs) return;
-        foreach (int slot in panel.TabOrder)
+        for (int paneIndex = 0; paneIndex < panel.Panes.Count; paneIndex++)
         {
-            var cell = cells.Single(c => c.Panel == panel && c.Index == slot);
-            var header = new StackPanel { Orientation = Orientation.Horizontal };
-            var label = new TextBlock { MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis };
-            label.SetBinding(TextBlock.TextProperty, new Binding(nameof(TextBlock.Text)) { Source = cell.Label });
-            var select = new Button { Content = label, ToolTip = "Select tab", FontWeight = slot == panel.SelectedTab ? FontWeights.Bold : FontWeights.Normal };
-            select.Click += (_, _) => { panel.SelectedTab = slot; ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows(); };
-            header.Children.Add(select);
-            var menu = new ContextMenu();
-            var close = new MenuItem { Header = "Close tab", ToolTip = "Close tab and release its contents", IsEnabled = panel.TabOrder.Count > 1 };
-            close.Click += (_, _) => Guard(() =>
+            var pane = panel.Panes[paneIndex];
+            if (!pane.EnableTabs) continue;
+            var strip = new StackPanel { Orientation = Orientation.Horizontal };
+            var scroll = new ScrollViewer
             {
-                Release(cell, true);
-                panel.TabOrder.Remove(slot);
-                if (panel.SelectedTab == slot) panel.SelectedTab = panel.TabOrder[0];
-                ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows();
-            });
-            menu.Items.Add(close);
-            select.ContextMenu = menu;
-            strip.Children.Add(header);
-        }
-        if (panel.TabOrder.Count < 5)
-        {
-            var add = new Button { Content = "+", ToolTip = "Add tab", Padding = new Thickness(8, 0, 8, 0) };
+                Content = strip, Tag = pane, Height = 30, VerticalAlignment = VerticalAlignment.Top,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Margin = new Thickness(1, 0, panel.EnableResizeDividers && paneIndex % panel.Columns < panel.Columns - 1 ? 7 : 1, 0)
+            };
+            Grid.SetRow(scroll, paneIndex / panel.Columns); Grid.SetColumn(scroll, paneIndex % panel.Columns);
+            Panel.SetZIndex(scroll, 2); grid.Children.Add(scroll);
+            foreach (int slot in pane.TabOrder)
+            {
+                var cell = cells.Single(c => c.Panel == panel && c.Index == slot);
+                var header = new StackPanel { Orientation = Orientation.Horizontal };
+                var label = new TextBlock { MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis };
+                label.SetBinding(TextBlock.TextProperty, new Binding(nameof(TextBlock.Text)) { Source = cell.Label });
+                var select = new Button { Content = label, ToolTip = "Select tab", FontWeight = slot == pane.SelectedTab ? FontWeights.Bold : FontWeights.Normal };
+                select.Click += (_, _) =>
+                {
+                    pane.SelectedTab = slot; panel.SyncTabSummary();
+                    ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows();
+                };
+                header.Children.Add(select);
+                var menu = new ContextMenu();
+                var close = new MenuItem { Header = "Close tab", ToolTip = "Close tab and release its contents", IsEnabled = pane.TabOrder.Count > 1 };
+                close.Click += (_, _) => Guard(() =>
+                {
+                    Release(cell, true); pane.TabOrder.Remove(slot);
+                    if (pane.SelectedTab == slot) pane.SelectedTab = pane.TabOrder[0];
+                    panel.SyncTabSummary(); ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows();
+                });
+                menu.Items.Add(close); select.ContextMenu = menu; strip.Children.Add(header);
+            }
+            if (pane.TabOrder.Count >= 5) continue;
+            var add = new Button { Content = "+", ToolTip = "Add tab to this pane", Padding = new Thickness(8, 0, 8, 0) };
             add.Click += (_, _) =>
             {
-                int slot = Enumerable.Range(0, 5).First(i => !panel.TabOrder.Contains(i));
-                panel.TabOrder.Add(slot); panel.SelectedTab = slot;
+                int slot = panel.NextSlot();
+                pane.TabOrder.Add(slot); pane.SelectedTab = slot; panel.SyncTabSummary();
+                for (int index = 0; index < panel.Capacity; index++)
+                    if (!cells.Any(c => c.Panel == panel && c.Index == index)) CreateCell(panel, index, grid);
                 ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows();
                 var cell = cells.Single(c => c.Panel == panel && c.Index == slot);
                 cell.Header.ContextMenu!.PlacementTarget = cell.Header;
@@ -83,45 +94,51 @@ public partial class MainWindow
 
     void RunPanelTabsSmokeTest(PanelProfile panel, Cell native)
     {
-        var lease = native.Surface.Lease;
-        var anchor = native.Surface.Handle;
+        var lease = native.Surface.Lease; var anchor = native.Surface.Handle;
         if (panel.EnableTabs) throw new Exception("Tabs must default to off.");
-        SetPanelTabMode(panel, true);
-        ApplyGrid(this, new RoutedEventArgs());
-        var grid = panelLayouts[panel].Grid;
-        var strip = (StackPanel)grid.Tag;
+        SetPaneTabMode(panel, 0, true); ConfigureDividers(panel);
         for (int count = 1; count < 5; count++)
         {
-            var add = strip.Children.OfType<Button>().Single();
-            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            cells.Single(c => c.Panel == panel && c.Index == panel.SelectedTab).Header.ContextMenu!.IsOpen = false;
+            PaneTabStrip(panel, 0).Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            cells.Single(c => c.Panel == panel && c.Index == panel.Panes[0].SelectedTab).Header.ContextMenu!.IsOpen = false;
         }
         UpdateLayout();
-        if (panel.TabOrder.Count != 5 || strip.Children.OfType<Button>().Any() || native.Tile.IsVisible ||
+        var pane = panel.Panes[0];
+        if (pane.TabOrder.Count != 5 || PaneTabStrip(panel, 0).Children.OfType<Button>().Any() || native.Tile.IsVisible ||
             native.Surface.Lease != lease || native.Surface.Handle != anchor)
-            throw new Exception("Tab limit or native retention failed.");
-        var first = (StackPanel)strip.Children[0];
-        ((Button)first.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        UpdateLayout();
+            throw new Exception("Per-pane tab limit or native retention failed.");
+        var first = (StackPanel)PaneTabStrip(panel, 0).Children[0];
+        ((Button)first.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); UpdateLayout();
         if (!native.Tile.IsVisible || native.Surface.Lease != lease)
             throw new Exception("Switching tabs did not restore the native tile.");
         TogglePlayer(native); ReturnPlayer(native);
-        if (native.Surface.Lease != lease || Grid.GetColumnSpan(native.Tile) != panel.Columns)
+        if (native.Surface.Lease != lease || Grid.GetColumnSpan(native.Tile) != 1)
             throw new Exception("Tabbed Expand/Return lost the native tile.");
-        var last = (StackPanel)strip.Children[4];
-        var lastTab = (Button)last.Children[0];
+        var lastTab = (Button)((StackPanel)PaneTabStrip(panel, 0).Children[4]).Children[0];
         ((MenuItem)lastTab.ContextMenu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        if (panel.TabOrder.Count != 4 || strip.Children.OfType<Button>().Count() != 1)
+        if (pane.TabOrder.Count != 4 || PaneTabStrip(panel, 0).Children.OfType<Button>().Count() != 1)
             throw new Exception("Closing a tab did not restore the add button.");
         var saved = System.Text.Json.JsonSerializer.Deserialize<Profile>(System.Text.Json.JsonSerializer.Serialize(profile))!;
-        saved.Validate();
-        var copy = saved.Panels.Single();
-        if (!copy.EnableTabs || !copy.TabOrder.SequenceEqual(panel.TabOrder) || copy.SelectedTab != panel.SelectedTab)
-            throw new Exception("Panel tabs did not round trip.");
-        SetPanelTabMode(panel, false);
-        ColumnsChoice.SelectedItem = 4; RowsChoice.SelectedItem = 1;
-        ApplyGrid(this, new RoutedEventArgs()); UpdateLayout();
-        if (strip.Visibility != Visibility.Collapsed || cells.Any(c => c.Panel == panel && !c.Tile.IsVisible) || native.Surface.Lease != lease)
-            throw new Exception("Disabling tabs did not restore the grid.");
+        saved.Validate(); var copy = saved.Panels.Single().Panes[0];
+        if (!copy.EnableTabs || !copy.TabOrder.SequenceEqual(pane.TabOrder) || copy.SelectedTab != pane.SelectedTab)
+            throw new Exception("Pane tabs did not round trip.");
+        SetPaneTabMode(panel, 0, false); ConfigureDividers(panel); UpdateLayout();
+        if (panelLayouts[panel].Grid.Children.OfType<ScrollViewer>().Any() || !native.Tile.IsVisible || native.Surface.Lease != lease)
+            throw new Exception("Disabling pane tabs did not retain its selected content.");
+        SetPaneTabMode(panel, 0, true); ConfigureDividers(panel);
+        if (panel.Panes[0].TabOrder.Count != 4) throw new Exception("Re-enabling tabs lost retained contents.");
+        RowsChoice.SelectedItem = 2; ApplyGrid(this, new RoutedEventArgs());
+        panel.EnableResizeDividers = true; ConfigureDividers(panel); UpdateLayout();
+        var plain = cells.Single(c => c.Panel == panel && c.Index == panel.Panes[1].SelectedTab);
+        AddCalculator(plain); var plainView = plain.CalculatorView;
+        var grid = panelLayouts[panel].Grid;
+        if (grid.Children.OfType<System.Windows.Controls.Primitives.Thumb>().Count() != 1 ||
+            !native.Tile.IsVisible || !plain.Tile.IsVisible || Grid.GetRow(native.Tile) != 0 || Grid.GetRow(plain.Tile) != 1)
+            throw new Exception("Native tabbed/plain split did not preserve its two panes and divider.");
+        ResizeDivider(panel, false, 0, 30);
+        TogglePlayer(native); ResizeDivider(panel, false, 0, -20); ReturnPlayer(native); UpdateLayout();
+        if (native.Surface.Lease != lease || native.Surface.Handle != anchor || plain.CalculatorView != plainView ||
+            !native.Tile.IsVisible || !plain.Tile.IsVisible)
+            throw new Exception("Mixed split divider or Expand/Return replaced a native app or adjacent view.");
     }
 }

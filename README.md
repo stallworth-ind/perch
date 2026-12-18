@@ -2,13 +2,18 @@
 
 Perch is a Windows desktop workspace that organizes running apps into a customizable grid, with expandable panels, saved layouts, and built-in process and network diagnostics.
 
-**Status: prototype (0.13.1). Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
+**Status: Demo 0.14.0. Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
 
 ## Demo scope and project direction
 
-The demo will showcase Perch with Omni and Authenticator embedded in the workspace. Omni and Authenticator will become separate projects; for now, both are embedded in Perch for the prototype and demo. Perch provides the workspace and app hosting, Omni provides process and network diagnostics, and Authenticator provides account codes and an encrypted vault.
+The demo showcases Perch with Roost embedded in the workspace. Roost brings together process and network diagnostics, a terminal, and Authenticator account codes with an encrypted vault. Roost is intended to become a separate project; it is currently hosted by Perch for the demo.
 
-Prototype features are frozen for the demo.
+Features are frozen for the demo.
+
+## Demo 0.14.0
+
+- Updated the application title, demo label, and version metadata to Demo 0.14.0.
+- Restored the tile options ellipsis so the menu button displays correctly.
 
 ## Prototype 0.13.1 verified fixes
 
@@ -76,6 +81,8 @@ Current tools include a WebView2 browser, MyMovies for video, MyTunes for music,
 
 Use **Ctrl+F**, **Ctrl+L**, and **Ctrl+V** to open the **File**, **Layout**, and **View** menus. Their initial letters are underlined. Focused editors and embedded tools retain shortcuts they handle, such as paste or the browser's address-bar shortcut.
 
+Use **Ctrl+S** to save the current profile and **Ctrl+O** to open a profile. These also work in expanded panels. Saving asks you to confirm with **Save** or **Cancel** before writing the file; a new profile first prompts for a filename. The menu's **Save** and **Save as** actions use the same confirmation.
+
 Perch opens with an **empty workspace** and an **Available Applications** sidebar listing running windows. The profile is shown as **Untitled workspace** until you save one.
 
 1. Click **Add layout panel** in the center of the workspace.
@@ -97,7 +104,11 @@ Save a profile to retain panel positions and sizes. Open it through **File > Pro
 
 New panels open in front of existing panels, including docked native games and browser PiP. Overlapping native content is clipped so the foreground panel's title, controls, and tiles stay accessible. Select a panel from the panel selector to bring it forward without moving other panels. Moving or closing the foreground panel reveals the content underneath. `WorkspaceHost.exe --panel-self-test` checks this with isolated native fixtures and writes results to `%TEMP%\perch-panel-self-test.txt`.
 
-In **Configure**, select **Tab** beside **Enable resize dividers** to show a panel's tiles as tabs. Tabs are off by default. **+** adds a tab and opens its tile options; each panel allows up to five tabs, and **+** hides at five. Right-click a tab and choose **Close tab** to release its contents (one tab always remains). Switching tabs retains hosted apps and tool state. Profiles save tab order and the selected tab. Turning Tab off restores the grid, expanding its columns when needed to retain the tabs' contents. Move contents from slots 6 and above before enabling tabs.
+In **Configure**, set the panel's **Columns** and **Rows**, then choose a **Pane (row, column)** and set **Enable tabs in selected pane**. Apply the grid, then select another pane to configure its tabs independently. Tabs are off by default: one pane can have tabs while its neighbor remains plain. **Enable resize dividers** works with either arrangement; enabling tabs preserves the split layout and its divider proportions.
+
+**+** adds a tab to its pane and opens its tile options. Each pane allows up to five tabs; **+** hides at five. Right-click a tab and choose **Close tab** to release its contents (one always remains). Switching tabs affects only that pane and retains hosted apps and tool state. Turning tabs off leaves the selected content visible and retains the other tabs for re-enabling. Profiles save each pane's tab option, order, selection, and the panel's divider proportions. Older profiles with panel-wide tabs import those tabs into the first pane; the other grid panes start plain. Reducing the grid releases contents only from removed panes, preserving all tabs in surviving panes.
+
+Run `WorkspaceHost.exe --split-pane-self-test` to check the actual Configure/Apply flow, mixed tabbed/plain panes, row and column divider drags, tab independence, profile restore, legacy import, and grid growth/shrink with isolated local fixtures. Results and a preview image go under `%TEMP%`.
 
 
 ## Run
@@ -110,11 +121,11 @@ On Windows x64, install Visual Studio 2022 Build Tools with **Desktop developmen
 .\launch-perch.cmd
 ```
 
-The launcher builds Omni and the WPF app before opening Perch. Release docked apps and close any running Perch/WorkspaceHost before rebuilding its executable. `launch-workspace.cmd` remains available as a compatibility launcher.
+The launcher builds Roost and the WPF app before opening Perch. Release docked apps and close any running Perch/WorkspaceHost before rebuilding its executable. `launch-workspace.cmd` remains available as a compatibility launcher.
 
 Closing Perch through the window's **X**, **Alt+F4**, or **File > Eject** asks for confirmation. **No** is the default and keeps the workspace running. **Yes** releases hosted apps and stops built-in playback. Save your profile before exiting to retain your latest layout and tool settings.
 
-Omni's **Terminal** tab hosts Git Bash alongside **Processes** and **Network / ads**. With both optional tools enabled, Git Bash docks inside Omni instead of using its own Tools tile. Switching tabs preserves the shell session. **Release** returns the shell to the desktop without closing it; **Open Git Bash** docks it again. Manual tile assignments are preserved.
+Roost's **Terminal** tab starts empty with **Drop a running application here**. Drag a running application from Available Applications into the pane. Switching tabs preserves the session. **Release** returns the application to the desktop without closing it and restores the empty pane. Terminal does not launch or automatically dock Git Bash.
 
 ## Picture-in-Picture resizing
 
@@ -126,17 +137,19 @@ Perch accepts a browser's own minimum-size or asynchronous size adjustment inste
 
 ## Launch and dock tools
 
-Choose **View > Tools > Omni dashboard**, **Git Bash**, **Web browser**, **MyMovies**, **MyTunes**, **Perch Authenticator**, or **Chat** to launch a tool into an empty tile in the selected panel. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose its launch/add action. No panel name or slot number is required.
+Choose **View > Tools > Roost dashboard**, **Git Bash**, **Web browser**, **MyMovies**, **MyTunes**, or **Chat** to launch a tool into an empty tile in the selected panel. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose its launch/add action. No panel name or slot number is required.
 
-Omni and Git Bash support the same **Expand/Return** flow as other tiles. Git Bash opens a new shell for an explicit launch; it does not take over an existing shell. **Release** returns that shell to the desktop without closing it. You can also drag a running Git Bash window from Available Applications into a tile. Releasing Omni closes its dashboard and stops its observer, leaving monitored applications alone.
+Roost and Git Bash support the same **Expand/Return** flow as other tiles. Git Bash opens a new shell for an explicit launch; it does not take over an existing shell. **Release** returns that shell to the desktop without closing it. You can also drag a running Git Bash window from Available Applications into a tile. Releasing Roost closes its dashboard and stops its observer, leaving monitored applications alone.
 
-Save the profile to retain tool placements. After opening it, use **File > Profiles > Restore assignments**. Explicit Omni/Git Bash placements restore independently of the old Tools-panel default checkboxes. A missing saved shell can be launched again; an unambiguous matching running shell can be reattached. **View > Tools > Tools panel defaults** retains the older automatic Tools 02/03 behavior; it does not relocate explicitly launched Git Bash into Omni's Terminal tab.
+Save the profile to retain tool placements. After opening it, use **File > Profiles > Restore assignments**. Explicit Roost/Git Bash placements restore independently of the old Tools-panel default checkboxes. A missing saved shell can be launched again; an unambiguous matching running shell can be reattached. **View > Tools > Tools panel defaults** retains the older automatic Tools 02/03 behavior; automatic Git Bash loading is skipped while Roost is present, and explicit Git Bash tiles remain in place.
 
-## Perch Authenticator (native prototype)
+## Roost Authenticator (native prototype)
+
+Omni is now Roost. Its four tabs are **Processes**, **Network / ads**, **Authenticator**, and **Terminal**. Existing profiles retain the `UseOmni` JSON key and tool ID 2 for compatibility. Vaults stay at `%LOCALAPPDATA%\Stallworth\Authenticator\vault.dat`; the encrypted vault and `.perchotp` backup formats are unchanged.
 
 The external Open Authenticator integration has been removed. Older external-tool assignments load as ordinary window assignments; Perch no longer launches that app or applies app-specific cropping.
 
-Choose **View > Tools > Perch Authenticator**, or **tile menu > Add Perch Authenticator**. This is a native tool, like Omni: its account rows resize and scroll within the tile, and **Expand/Return** preserves the same view. The code generator and vault live in the separate `Authenticator/Perch.Authenticator.csproj` library so a standalone app can use them later.
+Choose **View > Tools > Roost dashboard**, then select the **Authenticator** tab. Authenticator is part of Roost and has no separate menu entry. Account rows resize and scroll within the dashboard, and **Expand/Return** preserves the same view. The generator and vault live in `Roost/Authenticator/Roost.Authenticator.csproj`. Existing standalone authenticator tiles still restore from saved profiles.
 
 1. Create a vault with a passphrase of at least 12 characters. Subsequent sessions require that passphrase to unlock it. Perch cannot recover a forgotten vault passphrase.
 2. Open the tile's **⋯** menu and choose **Add setup key or account URI…**. For manual setup, enter the service, account name, and Base32 setup key. Typical TOTP settings are SHA1, 6 digits, and 30 seconds; use the service's actual settings. Alternatively, paste a single `otpauth://totp` URI. **Import QR image…** reads an account QR code from a PNG/JPEG/BMP image. Camera scanning, HOTP, and Google/provider migration QR formats are not supported.
@@ -149,7 +162,7 @@ The vault locks after five minutes without interaction, on Windows session lock/
 
 Local vault files use AES-256-GCM with a PBKDF2-SHA256 passphrase key (600,000 iterations), then Windows DPAPI protection for the current user. Portable `.perchotp` backups use the passphrase encryption without the Windows-specific wrapper. Code generation follows [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.txt); encryption uses the .NET cryptography APIs. This remains a prototype, not an independently audited authenticator. Keep a working alternative and service recovery codes while evaluating it.
 
-Run `dotnet run --project .\Authenticator.Tests\Perch.Authenticator.Tests.csproj --configuration Release` for published TOTP examples, input validation, vault/backup encryption, tamper rejection, deletion, and conflicting-write checks. Run `WorkspaceHost.exe --native-auth-self-test` for compact rendering, QR decoding, profile isolation, locking, and Expand/Return. The UI test writes `%TEMP%\perch-native-auth-self-test.txt` and synthetic preview images; both suites use temporary test vaults and do not read your real accounts.
+Run `dotnet run --project .\Roost\Authenticator.Tests\Roost.Authenticator.Tests.csproj --configuration Release` for published TOTP examples, input validation, vault/backup encryption, tamper rejection, deletion, and conflicting-write checks. Run `WorkspaceHost.exe --native-auth-self-test` for compact rendering, QR decoding, profile isolation, locking, and Expand/Return. The UI test writes `%TEMP%\perch-native-auth-self-test.txt` and synthetic preview images; both suites use temporary test vaults and do not read your real accounts.
 
 
 ## Chat tile
@@ -247,13 +260,13 @@ Use a game as the main panel, with supporting tools arranged around it. These ar
 | Achievement hunt | A walkthrough and an achievement checklist |
 | Chill session | The local music player and a video in Picture-in-Picture |
 | Build lab | A browser-based build calculator, map, or crafting reference |
-| Performance tuning | Omni process and network diagnostics |
+| Performance tuning | Roost process and network diagnostics |
 
 For future showcase screenshots, capture three layouts with one clear game focal point in each. Keep supporting panels large enough to read, hide Available Applications when it is not needed, and save each layout as a profile so the screenshots can be recreated. A short Expand/Return recording can demonstrate how a supporting app becomes the main view and returns to its tile. Label these as prototype demonstrations.
 
 ## Near-term development
 
-- **Jenkins integration:** add Perch to Jenkins over the next few days. This is planned work, not an existing CI integration. Start with a Windows agent configured for Visual Studio C++ Build Tools, the Windows SDK, CMake, .NET, and the WebView2 Runtime. Build Omni and WorkspaceHost, run the native checks and desktop fixture tests, and archive build outputs, test logs, and preview images. Desktop tests need an interactive Windows session; identify which checks can run unattended and report any skipped checks. Chat tests should use fixtures without provider keys or paid API calls.
+- **Jenkins integration:** add Perch to Jenkins over the next few days. This is planned work, not an existing CI integration. Start with a Windows agent configured for Visual Studio C++ Build Tools, the Windows SDK, CMake, .NET, and the WebView2 Runtime. Build Roost and WorkspaceHost, run the native checks and desktop fixture tests, and archive build outputs, test logs, and preview images. Desktop tests need an interactive Windows session; identify which checks can run unattended and report any skipped checks. Chat tests should use fixtures without provider keys or paid API calls.
 - Continue prototype testing of panel overlap, native hosting, resize/Expand/Return, and profile restoration before considering beta status.
 
 ### Future panel ideas
@@ -266,28 +279,22 @@ These ideas are planned concepts, not available features:
 ## Project layout
 
 - `WorkspaceHost/`: Perch's C# / WPF desktop app. The existing project, executable, and namespace names are retained for compatibility.
-- `Omni/`: native Windows monitoring backend, CLI, managed adapter, and tests.
-- `Authenticator/`: independent managed TOTP generator and encrypted vault, currently hosted by Perch.
-- `Authenticator.Tests/`: isolated Windows tests using published RFC test secrets and temporary vaults.
+- `Roost/`: native Windows monitoring backend, CLI, managed adapter, Authenticator, assets, and tests.
+- `Roost/Authenticator/`: managed TOTP generator and encrypted vault owned by Roost.
+- `Roost/Authenticator.Tests/`: isolated Windows tests using published RFC test secrets and temporary vaults.
 - `WORKSPACE-HOST.md`: detailed desktop app usage and implementation notes.
-- `start_bluestacks.py`, `shutdown_bluestacks.py`, `snapshot_bluestacks.py`, `bluestacks_health.py`: optional, independent BlueStacks utilities.
-- `HEALTH.md`: BlueStacks health utility documentation.
 
-The desktop app can organize other Windows apps; the Python utilities are specific to BlueStacks. Existing saved profiles continue to use `%LOCALAPPDATA%\Stallworth\WorkspaceHost\Profiles`.
-
-## BlueStacks utility configuration
-
-Copy `config.example.ini` to `config.ini` and edit it for your installed player, instance IDs, and Android package. `config.ini` is machine-specific and ignored by Git. Existing local configuration is preserved during migration.
+Perch organizes running Windows applications. Launch an application normally, assign its window from **Available Applications**, and save the workspace as a JSON profile. Profiles are stored by default in `%LOCALAPPDATA%\Stallworth\WorkspaceHost\Profiles`.
 
 ## Build and validate
 
 ```powershell
-.\Omni\build.cmd
+.\Roost\build.cmd
 dotnet build .\WorkspaceHost\WorkspaceHost.csproj --configuration Release
 $test = Start-Process .\WorkspaceHost\bin\Release\net8.0-windows\WorkspaceHost.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
 $test.ExitCode
 ```
 
-The native and desktop fixture tests do not control your live apps or games. Additional read-only checks are available with `--network-self-test`, `--health-self-test`, and `--dashboard-layout-test`; see [Omni documentation](Omni/README.md).
+The native and desktop fixture tests do not control your live apps or games. Additional read-only checks are available with `--network-self-test`, `--health-self-test`, and `--dashboard-layout-test`; see [Roost documentation](Roost/README.md).
 
 Use `--browser-self-test` for local browser navigation, scrolling, zoom, history, session preservation on Expand/Return, profile persistence, and compact-viewport checks. It writes its result and preview images under `%TEMP%`; it does not use live Firefox windows.

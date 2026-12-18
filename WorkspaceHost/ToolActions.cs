@@ -10,7 +10,7 @@ public partial class MainWindow
     Cell EmptyToolCell()
     {
         var selected = PanelChoice.SelectedIndex >= 0 ? profile.Panels[PanelChoice.SelectedIndex] : null;
-        var cell = cells.Where(c => !IsOccupied(c) && !c.Panel.Assignments.ContainsKey(c.Index) &&
+        var cell = cells.Where(c => c.Panel.IsSelectedSlot(c.Index) && !IsOccupied(c) && !c.Panel.Assignments.ContainsKey(c.Index) &&
             !c.Panel.Calculators.ContainsKey(c.Index) && !c.Panel.Entertainment.ContainsKey(c.Index) && !c.Panel.Timers.ContainsKey(c.Index) && !c.Panel.Browsers.ContainsKey(c.Index) && !c.Panel.Music.ContainsKey(c.Index) && !c.Panel.Chats.ContainsKey(c.Index) && !c.Panel.Authenticators.ContainsKey(c.Index) && !c.Panel.Movies.ContainsKey(c.Index))
             .OrderByDescending(c => c.Panel == selected).FirstOrDefault();
         if (cell != null) return cell;
@@ -21,8 +21,8 @@ public partial class MainWindow
         return cells.First(c => c.Panel == profile.Panels.Last());
     }
 
-    void AddOmniTool(object sender, RoutedEventArgs e) => Guard(() =>
-        AttachOmniTool(EmptyToolCell(), explicitTool: true));
+    void AddRoostTool(object sender, RoutedEventArgs e) => Guard(() =>
+        AttachRoostTool(EmptyToolCell(), explicitTool: true));
 
     async void AddGitBashTool(object sender, RoutedEventArgs e)
     {

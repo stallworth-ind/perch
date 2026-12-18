@@ -23,7 +23,7 @@ internal sealed class EntertainmentView : Grid, IDisposable
     {
         this.settings = settings;
         this.surface = surface;
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/WorkspaceHost;component/OmniTheme.xaml", UriKind.Relative) });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/WorkspaceHost;component/RoostTheme.xaml", UriKind.Relative) });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
         RowDefinitions.Add(new RowDefinition());
         foreach (var title in new[] { "PIP", "MyTunes", "MyMovies" }) tabs.Items.Add(new TabItem { Header = title });

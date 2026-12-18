@@ -3,7 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using Omni.Interop;
+using Roost.Interop;
 
 namespace WorkspaceHost;
 
@@ -11,7 +11,7 @@ public partial class HealthWindow : Window
 {
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<HealthEvent> history = new();
-    private OmniBackend? backend;
+    private RoostBackend? backend;
     private Snapshot? snapshot;
     private bool polling;
     private bool closed;
@@ -72,7 +72,7 @@ public partial class HealthWindow : Window
         {
             var result = await Task.Run(() =>
             {
-                backend ??= new OmniBackend();
+                backend ??= new RoostBackend();
                 return (Snapshot: backend.Poll(), Decision: backend.PlanLaunch());
             });
             if (closed)
@@ -82,7 +82,7 @@ public partial class HealthWindow : Window
         catch (Exception error)
         {
             if (!closed)
-                HealthStatus.Text = "Omni health is unavailable. Rebuild using launch-workspace.cmd. " + error.Message;
+                HealthStatus.Text = "Roost health is unavailable. Rebuild using launch-workspace.cmd. " + error.Message;
         }
         finally
         {
@@ -167,7 +167,7 @@ public partial class HealthWindow : Window
     private string BuildHealthReport()
     {
         var text = new StringBuilder();
-        text.AppendLine("Omni health report · " + (Scope.SelectedItem as ScopeItem)?.Label);
+        text.AppendLine("Roost health report · " + (Scope.SelectedItem as ScopeItem)?.Label);
         text.AppendLine(Summary.Text);
         text.AppendLine(HealthStatus.Text);
         foreach (var row in Players.Items.OfType<HealthRow>())
@@ -265,7 +265,7 @@ public partial class HealthWindow : Window
         await Task.Delay(150);
         await RefreshAsync();
         if (snapshot == null || snapshot.System.PhysicalTotalBytes == 0 || Players.Items.Count != snapshot.Processes.Count)
-            throw new Exception("Live health view did not render a valid Omni snapshot: " + HealthStatus.Text);
+            throw new Exception("Live health view did not render a valid Roost snapshot: " + HealthStatus.Text);
         UpdateLayout();
         Opacity = 1;
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth, (int)ActualHeight,
@@ -274,7 +274,7 @@ public partial class HealthWindow : Window
         Opacity = 0;
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-        using var output = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-omni-health-preview.png"));
+        using var output = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-roost-health-preview.png"));
         encoder.Save(output);
     }
 }

@@ -18,6 +18,17 @@ public partial class App : Application
             try { (MainWindow as WorkspaceHost.MainWindow)?.RestoreAppsBeforeExit(); }
             catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
         };
+        if (e.Args.Contains("--split-pane-self-test"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            int result = 0;
+            var host = new MainWindow(false) { ShowInTaskbar = false };
+            string log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-split-pane-self-test.txt");
+            try { host.Show(); host.UpdateLayout(); host.RunSplitPaneSmokeTest(); System.IO.File.WriteAllText(log, "PASS: actual Configure/Apply creates mixed tabbed/plain split panes; row and column divider drag; independent tab selection and five-tab limits; disable/re-enable retains contents; Expand/Return; grid growth/shrink preserves surviving tab contents; profile save/restore and legacy import; invalid pane profiles rejected. Isolated local fixtures only."); }
+            catch (Exception error) { result = 1; System.IO.File.WriteAllText(log, error.ToString()); }
+            finally { host.Close(); }
+            Shutdown(result); return;
+        }
         if (e.Args.Contains("--entertainment-self-test"))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -50,7 +61,7 @@ public partial class App : Application
             try
             {
                 host.Show(); host.UpdateLayout(); host.RunPanelOverlapSmokeTest();
-                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), "PASS: new panels cover native game, child, PiP, and nested Omni terminal fixtures; native anchors are clipped; panel selector restores covered panels; closing panels restores clipping; release restores desktop regions.");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), "PASS: new panels cover native game, child, PiP, and nested Roost terminal fixtures; native anchors are clipped; panel selector restores covered panels; closing panels restores clipping; release restores desktop regions.");
             }
             catch (Exception error) { result = 1; System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-panel-self-test.txt"), error.ToString()); }
             finally { host.Close(); }
@@ -176,9 +187,9 @@ public partial class App : Application
             try
             {
                 foreach (var size in new[] { (520, 260), (1380, 840) })
-                foreach (var page in new[] { (0, false, "processes"), (1, false, "connections"), (1, true, "history"), (2, false, "terminal") })
+                foreach (var page in new[] { (0, false, "processes"), (1, false, "connections"), (1, true, "history"), (3, false, "terminal") })
                 {
-                    using var dashboard = new OmniDashboardView();
+                    using var dashboard = new RoostDashboardView();
                     dashboard.PrepareLayoutPreview(page.Item1, page.Item2);
                     var window = new Window { Content = dashboard, Width = size.Item1, Height = size.Item2, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Left = -10000, WindowStartupLocation = WindowStartupLocation.Manual };
                     window.Show(); window.UpdateLayout();
@@ -189,12 +200,12 @@ public partial class App : Application
                     bitmap.Render(dashboard);
                     var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
                     encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-                    using (var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"omni-{page.Item3}-{size.Item1}.png"))) encoder.Save(file);
+                    using (var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"roost-{page.Item3}-{size.Item1}.png"))) encoder.Save(file);
                     window.Close();
                 }
                 Shutdown(0);
             }
-            catch (Exception error) { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "omni-layout-test.txt"), error.ToString()); Shutdown(1); }
+            catch (Exception error) { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "roost-layout-test.txt"), error.ToString()); Shutdown(1); }
             return;
         }
         if (e.Args.Contains("--network-self-test"))
@@ -210,10 +221,10 @@ public partial class App : Application
                 bitmap.Render(view);
                 var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
                 encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-                using (var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "omni-network-preview.png"))) encoder.Save(file);
+                using (var file = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "roost-network-preview.png"))) encoder.Save(file);
                 window.Close(); Shutdown(0);
             }
-            catch (Exception error) { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "omni-network-test.txt"), error.ToString()); Shutdown(1); }
+            catch (Exception error) { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "roost-network-test.txt"), error.ToString()); Shutdown(1); }
             return;
         }
         if (e.Args.Contains("--health-self-test"))
@@ -325,13 +336,13 @@ public partial class App : Application
         {
             health.Show();
             await health.VerifyLiveAsync();
-            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-omni-health-self-test.txt"),
-                "PASS: live read-only Omni snapshots rendered through the WPF health view and background polling; no instance control operations.");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-roost-health-self-test.txt"),
+                "PASS: live read-only Roost snapshots rendered through the WPF health view and background polling; no instance control operations.");
         }
         catch (Exception error)
         {
             result = 1;
-            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-omni-health-self-test.txt"), error.ToString());
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stallworth-roost-health-self-test.txt"), error.ToString());
         }
         finally
         {
@@ -374,7 +385,7 @@ public partial class App : Application
             window.Show(); window.UpdateLayout();
             await window.RunBrowserSmokeTestAsync();
             System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-browser-self-test.txt"),
-                "PASS: WebView2 local-page scrolling; zoom changes viewport; compact rendering; expand/return preserves session; back/forward history; popup links stay in tile; URL/zoom profile round trip; grid growth preserves browser and shrink disposes only removed view; disposal and removal. Local fixtures only; Firefox and other live apps untouched.");
+                "PASS: WebView2 local-page scrolling; zoom changes viewport; compact rendering; expand/return, caption close, maximized close and Return button preserve session; back/forward history; popup links stay in tile; URL/zoom profile round trip; grid growth preserves browser and shrink disposes only removed view; disposal and removal. Local fixtures only; Firefox and other live apps untouched.");
         }
         catch (Exception error)
         {

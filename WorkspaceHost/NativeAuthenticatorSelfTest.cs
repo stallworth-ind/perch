@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Perch.Authenticator;
+using Roost.Authenticator;
 
 namespace WorkspaceHost;
 
@@ -17,6 +17,22 @@ internal static class NativeAuthenticatorSelfTest
             using var vault = new AuthenticatorVault(Path.Combine(folder, "vault.dat"));
             vault.Create("synthetic test passphrase");
             vault.Add(Totp.ParseUri("otpauth://totp/Example:fixture%40example.test?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Example"));
+            using (var roost = new RoostDashboardView(testVault: vault))
+            {
+                if (roost.Authenticator != null) throw new Exception("Roost opened the vault before selecting Authenticator.");
+                roost.SelectAuthenticator();
+                var authenticator = roost.Authenticator;
+                if (authenticator == null || authenticator.IsLocked) throw new Exception("Roost Authenticator tab did not open the fixture vault.");
+                roost.SelectProcesses(); roost.SelectTerminal(); roost.Pause(); roost.SelectAuthenticator();
+                if (roost.Authenticator != authenticator || authenticator.IsLocked)
+                    throw new Exception("Roost tab switching or diagnostics pause replaced or locked the authenticator.");
+                vault.Lock();
+                if (!authenticator.IsLocked) throw new Exception("Roost Authenticator failed to reflect vault locking.");
+                vault.Unlock("synthetic test passphrase");
+            }
+            var oldOptOut = JsonSerializer.Deserialize<Profile>("{\"UseOmni\":false}")!;
+            if (oldOptOut.UseRoost || !JsonSerializer.Serialize(oldOptOut).Contains("\"UseOmni\":false"))
+                throw new Exception("Roost lost the legacy diagnostics opt-out setting.");
             var profile = Profile.Classic(); profile.Panels[0].Authenticators[0] = new AuthenticatorTile();
             string json = JsonSerializer.Serialize(profile);
             var restored = JsonSerializer.Deserialize<Profile>(json)!; restored.Validate();

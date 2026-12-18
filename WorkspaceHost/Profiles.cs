@@ -13,6 +13,13 @@ public sealed class Assignment
     }
 }
 
+public sealed class PaneProfile
+{
+    public bool EnableTabs { get; set; }
+    public List<int> TabOrder { get; set; } = new();
+    public int SelectedTab { get; set; }
+}
+
 public sealed class PanelProfile
 {
     public string Name { get; set; } = "Panel";
@@ -22,8 +29,39 @@ public sealed class PanelProfile
     public bool EnableTabs { get; set; }
     public List<int> TabOrder { get; set; } = new() { 0 };
     public int SelectedTab { get; set; }
+    public List<PaneProfile> Panes { get; set; } = new();
     [System.Text.Json.Serialization.JsonIgnore]
-    public int Capacity => EnableTabs ? 5 : Columns * Rows;
+    public int Capacity => Panes.Count > 0 ? Panes.SelectMany(p => p.TabOrder).DefaultIfEmpty(-1).Max() + 1 : EnableTabs ? 5 : Columns * Rows;
+
+    // Slot IDs remain stable while a pane gains tabs or the grid changes.
+    public void EnsurePanes()
+    {
+        if (Panes.Count > 0) return;
+        if (EnableTabs)
+            Panes.Add(new PaneProfile { EnableTabs = true, TabOrder = TabOrder.ToList(), SelectedTab = SelectedTab });
+        while (Panes.Count < Columns * Rows) AddPane();
+        SyncTabSummary();
+    }
+
+    public void AddPane()
+    {
+        int slot = NextSlot();
+        Panes.Add(new PaneProfile { TabOrder = new() { slot }, SelectedTab = slot });
+    }
+
+    public int NextSlot() => Enumerable.Range(0, 180).First(i => !Panes.SelectMany(p => p.TabOrder).Contains(i));
+
+    public void SyncTabSummary()
+    {
+        EnableTabs = Panes.Any(p => p.EnableTabs);
+        if (Panes.Count == 0) return;
+        TabOrder = Panes[0].TabOrder.ToList();
+        SelectedTab = Panes[0].SelectedTab;
+    }
+
+    public int PaneIndex(int slot) => Panes.FindIndex(p => p.TabOrder.Contains(slot));
+    public bool IsSelectedSlot(int slot) => Panes.Count == 0 ? !EnableTabs || slot == SelectedTab :
+        Panes.Any(p => p.SelectedTab == slot);
     public List<double> ColumnProportions { get; set; } = new();
     public List<double> RowProportions { get; set; } = new();
     public double Weight { get; set; } = 2;
@@ -46,7 +84,9 @@ public sealed class PanelProfile
 public sealed class Profile
 {
     public string Name { get; set; } = "Untitled workspace";
-    public bool UseOmni { get; set; } = true;
+    // Retain the persisted key so existing opt-out settings survive the rename.
+    [System.Text.Json.Serialization.JsonPropertyName("UseOmni")]
+    public bool UseRoost { get; set; } = true;
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool UseTaskManager
     {
@@ -70,10 +110,19 @@ public sealed class Profile
             throw new InvalidDataException("A profile needs a name and 0-6 panels.");
         foreach (var p in Panels)
         {
-            if (p != null && (p.TabOrder == null || p.TabOrder.Count is < 1 or > 5 ||
+            if (p == null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || p.Panes == null)
+                throw new InvalidDataException("Invalid panel dimensions or panes.");
+            if (p.Panes.Count == 0 && (p.TabOrder == null || p.TabOrder.Count is < 1 or > 5 ||
                 p.TabOrder.Distinct().Count() != p.TabOrder.Count || p.TabOrder.Any(i => i is < 0 or > 4) ||
                 (p.EnableTabs && !p.TabOrder.Contains(p.SelectedTab))))
                 throw new InvalidDataException("Invalid panel tabs.");
+            if (p.Panes.Count == 0) p.EnsurePanes(); // Import legacy grid/panel-wide tabs.
+            if (p.Panes.Count != p.Columns * p.Rows || p.Panes.Any(pane => pane == null || pane.TabOrder == null ||
+                pane.TabOrder.Count is < 1 or > 5 || !pane.TabOrder.Contains(pane.SelectedTab)) ||
+                p.Panes.SelectMany(pane => pane.TabOrder).Any(slot => slot is < 0 or >= 180) ||
+                p.Panes.SelectMany(pane => pane.TabOrder).Distinct().Count() != p.Panes.Sum(pane => pane.TabOrder.Count))
+                throw new InvalidDataException("Invalid split pane tabs.");
+            p.SyncTabSummary();
             if (p != null && (p.ColumnProportions == null || p.RowProportions == null ||
                 (p.ColumnProportions.Count != 0 && p.ColumnProportions.Count != p.Columns) ||
                 (p.RowProportions.Count != 0 && p.RowProportions.Count != p.Rows) ||
@@ -81,11 +130,11 @@ public sealed class Profile
                 throw new InvalidDataException("Invalid panel divider proportions.");
             if (p == null || p.Assignments == null || p.Timers == null || p.Browsers == null || p.Music == null || p.Movies == null || p.Chats == null || p.Authenticators == null)
                 throw new InvalidDataException("Invalid panel settings.");
-            if (p.EnableTabs && p.Assignments.Keys.Concat(p.Timers.Keys).Concat(p.Browsers.Keys)
+            if (p.Assignments.Keys.Concat(p.Timers.Keys).Concat(p.Browsers.Keys)
                 .Concat(p.Music.Keys).Concat(p.Movies.Keys).Concat(p.Chats.Keys).Concat(p.Authenticators.Keys)
                 .Concat(p.Calculators?.Keys ?? Enumerable.Empty<int>()).Concat(p.Entertainment?.Keys ?? Enumerable.Empty<int>())
-                .Any(i => !p.TabOrder.Contains(i)))
-                throw new InvalidDataException("Panel contents must belong to an existing tab.");
+                .Any(i => p.PaneIndex(i) < 0))
+                throw new InvalidDataException("Panel contents must belong to an existing pane tab.");
             // Legacy external-tool marker: retain the window as an ordinary assignment.
             foreach (var assignment in p.Assignments.Values.Where(a => a != null && (int?)a.DefaultTool == 3))
             {
@@ -102,7 +151,7 @@ public sealed class Profile
                     throw new InvalidDataException("Invalid entertainment settings.");
                 entertainment.Music.Validate(); entertainment.Movie.Validate();
             }
-            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Capacity || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Omni or DefaultToolKind.GitBash)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
+            if (p is null || p.Columns is < 1 or > 6 || p.Rows is < 1 or > 6 || !double.IsFinite(p.Weight) || p.Weight <= 0 || p.Assignments is null || p.Assignments.Any(a => a.Key < 0 || a.Key >= p.Capacity || a.Value is null || (a.Value.ExplicitTool && a.Value.DefaultTool is not (DefaultToolKind.Roost or DefaultToolKind.GitBash)) || string.IsNullOrEmpty(a.Value.ProcessName) || string.IsNullOrEmpty(a.Value.Title) || (a.Value.DefaultTool is { } tool && !Enum.IsDefined(tool))))
                 throw new InvalidDataException("Invalid panel dimensions or window assignment.");
             if (string.IsNullOrWhiteSpace(p.Name) || (p.X is { } x && (!double.IsFinite(x) || x < 0 || x > 1)) ||
                 !double.IsFinite(p.Y) || p.Y < 0 || p.Y > 1 || !double.IsFinite(p.Width) || p.Width <= 0 || p.Width > 1 ||

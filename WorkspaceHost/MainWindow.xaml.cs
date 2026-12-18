@@ -28,10 +28,9 @@ public partial class MainWindow : Window
     bool confirmingClose;
     internal Func<bool>? ConfirmClose { get; set; }
     int layoutGeneration;
-    bool omniAutoPaused;
-    readonly HashSet<OmniDashboardView> openingTerminals = new();
+    bool roostAutoPaused;
     string? profilePath;
-    bool OmniRunning => cells.Any(c => c.OmniView?.IsRunning == true);
+    bool RoostRunning => cells.Any(c => c.RoostView?.IsRunning == true);
     HealthWindow? healthWindow;
     DiagnosticsWindow? diagnosticsWindow;
 
@@ -55,15 +54,15 @@ public partial class MainWindow : Window
         public ChatTileView? ChatView { get; set; }
         public AuthenticatorTileView? AuthenticatorView { get; set; }
         public BrowserTileView? BrowserView { get; set; }
-        public OmniDashboardView? OmniView
+        public RoostDashboardView? RoostView
         {
             get; set;
         }
     }
 
-    static bool IsOccupied(Cell cell) => cell.CalculatorView != null || cell.EntertainmentView != null || cell.ToolLaunch != null || cell.Surface.Lease != null || cell.OmniView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null || cell.AuthenticatorView != null || cell.MovieView != null;
-    string CellTitle(Cell cell) => cell.ToolLaunch != null ? $"Starting {cell.StartingToolName}..." : cell.OmniView != null ? (OmniRunning ? "Omni dashboard" : "Omni dashboard · stopped") :
-        cell.AuthenticatorView != null ? "Perch Authenticator" :
+    static bool IsOccupied(Cell cell) => cell.CalculatorView != null || cell.EntertainmentView != null || cell.ToolLaunch != null || cell.Surface.Lease != null || cell.RoostView != null || cell.TimerView != null || cell.BrowserView != null || cell.MusicView != null || cell.ChatView != null || cell.AuthenticatorView != null || cell.MovieView != null;
+    string CellTitle(Cell cell) => cell.ToolLaunch != null ? $"Starting {cell.StartingToolName}..." : cell.RoostView != null ? (RoostRunning ? "Roost dashboard" : "Roost dashboard Â· stopped") :
+        cell.AuthenticatorView != null ? "Roost Authenticator" :
         cell.ChatView != null ? "Chat" :
         cell.EntertainmentView != null ? "Entertainment" :
         cell.CalculatorView != null ? "Calculator" :
@@ -84,6 +83,7 @@ public partial class MainWindow : Window
     {
         this.allowOptionalTools = allowOptionalTools;
         InitializeComponent();
+        BindProfileCommands(this);
         DarkTitleBar.Attach(this);
         ColumnsChoice.ItemsSource = Enumerable.Range(1, 6);
         RowsChoice.ItemsSource = Enumerable.Range(1, 6);
@@ -117,11 +117,13 @@ public partial class MainWindow : Window
         };
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.A && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && ApplicationsSidebar.Visibility != Visibility.Visible)
+            if (e.Key == Key.A && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
             {
-                SetApplicationsVisible(true);
-                Filter.Focus();
                 e.Handled = true;
+                if (e.IsRepeat) return;
+                bool show = ApplicationsSidebar.Visibility != Visibility.Visible;
+                SetApplicationsVisible(show);
+                if (show) Filter.Focus();
                 return;
             }
             if (e.Key == Key.Escape && expandedCells.Count > 0)
@@ -196,25 +198,25 @@ public partial class MainWindow : Window
         }
     });
 
-    void ToggleOmniWatch(object sender, RoutedEventArgs e)
+    void ToggleRoostWatch(object sender, RoutedEventArgs e)
     {
-        OmniWatchButton.IsEnabled = false;
+        RoostWatchButton.IsEnabled = false;
         try
         {
-            if (OmniRunning)
+            if (RoostRunning)
             {
-                omniAutoPaused = true;
-                foreach (var c in cells) c.OmniView?.Pause();
+                roostAutoPaused = true;
+                foreach (var c in cells) c.RoostView?.Pause();
             }
             else
             {
-                omniAutoPaused = false;
-                var cell = cells.FirstOrDefault(c => c.OmniView != null);
-                if (cell != null) AttachOmniTool(cell);
-                else AttachOmniTool(EmptyToolCell(), explicitTool: true);
+                roostAutoPaused = false;
+                var cell = cells.FirstOrDefault(c => c.RoostView != null);
+                if (cell != null) AttachRoostTool(cell);
+                else AttachRoostTool(EmptyToolCell(), explicitTool: true);
             }
             if (!closing)
-                Status.Text = OmniRunning ? "Omni watch is running." : "Omni watch stopped. Instances are unchanged.";
+                Status.Text = RoostRunning ? "Roost watch is running." : "Roost watch stopped. Instances are unchanged.";
         }
         catch (Exception error)
         {
@@ -225,7 +227,7 @@ public partial class MainWindow : Window
         {
             if (!closing)
             {
-                OmniWatchButton.IsEnabled = true;
+                RoostWatchButton.IsEnabled = true;
                 UpdateWatchButton();
             }
         }
@@ -235,8 +237,8 @@ public partial class MainWindow : Window
     {
         if (!closing)
         {
-            OmniWatchButton.Header = OmniRunning ? "Stop Omni watch" : "Start Omni watch";
-            foreach (var cell in cells.Where(c => c.OmniView != null))
+            RoostWatchButton.Header = RoostRunning ? "Stop Roost watch" : "Start Roost watch";
+            foreach (var cell in cells.Where(c => c.RoostView != null))
                 UpdateLabel(cell);
         }
     }
@@ -277,9 +279,9 @@ public partial class MainWindow : Window
                 report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: timer {cell.Panel.Timers[cell.Index].Name}");
                 continue;
             }
-            if (cell.OmniView != null)
+            if (cell.RoostView != null)
             {
-                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: Omni dashboard; running={OmniRunning}; source=native Omni DLL");
+                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: Roost dashboard; running={RoostRunning}; source=native Roost DLL");
                 continue;
             }
             var lease = cell.Surface.Lease!;
@@ -343,12 +345,12 @@ public partial class MainWindow : Window
             Grid.SetRow(cell.Surface, 0);
             cell.EntertainmentView = null;
         }
-        if (cell.OmniView != null)
+        if (cell.RoostView != null)
         {
-            omniAutoPaused = true;
-            cell.OmniView.Dispose();
-            ((Grid)cell.OmniView.Parent).Children.Remove(cell.OmniView);
-            cell.OmniView = null;
+            roostAutoPaused = true;
+            cell.RoostView.Dispose();
+            ((Grid)cell.RoostView.Parent).Children.Remove(cell.RoostView);
+            cell.RoostView = null;
 
         }
         if (cell.BrowserView != null)
@@ -439,11 +441,11 @@ public partial class MainWindow : Window
             cell.Panel.Entertainment.ContainsKey(cell.Index) ? "Entertainment - saved" :
             cell.Panel.Calculators.ContainsKey(cell.Index) ? "Calculator - saved" :
             cell.Panel.Movies.ContainsKey(cell.Index) ? "MyMovies - saved" :
-            cell.Panel.Authenticators.ContainsKey(cell.Index) ? "Perch Authenticator - saved" :
+            cell.Panel.Authenticators.ContainsKey(cell.Index) ? "Roost Authenticator - saved" :
             cell.Panel.Chats.ContainsKey(cell.Index) ? "Chat - saved" :
             cell.Panel.Browsers.ContainsKey(cell.Index) ? "Web browser - saved" :
-            cell.Panel.Timers.TryGetValue(cell.Index, out var timer) ? timer.Name + " · timer" :
-            cell.Panel.Assignments.TryGetValue(cell.Index, out var a) ? a.Title + " · waiting" : "Empty");
+            cell.Panel.Timers.TryGetValue(cell.Index, out var timer) ? timer.Name + " Â· timer" :
+            cell.Panel.Assignments.TryGetValue(cell.Index, out var a) ? a.Title + " Â· waiting" : "Empty");
     }
 
     void Build()
@@ -451,7 +453,7 @@ public partial class MainWindow : Window
         pauseOptionalTools = false;
         layoutGeneration++;
         ReleaseEvery(false);
-        omniAutoPaused = false;
+        roostAutoPaused = false;
         foreach (var c in cells)
             c.Surface.Dispose();
         cells.Clear();
@@ -462,7 +464,7 @@ public partial class MainWindow : Window
         ProfileName.Text = profile.Name;
         ActiveProfile.Text = "Profile: " + profile.Name;
         syncingToolOptions = true;
-        DefaultOmni.IsChecked = profile.UseOmni;
+        DefaultRoost.IsChecked = profile.UseRoost;
         DefaultGitBash.IsChecked = profile.UseGitBash;
         syncingToolOptions = false;
         double totalWeight = profile.Panels.Sum(p => p.Weight);
@@ -568,11 +570,8 @@ public partial class MainWindow : Window
         };
         // A transparent background makes the entire title a drag target.
 
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
-        var tabScroll = new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        tabScroll.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = strip });
-        Grid.SetRow(tabScroll, 1); shell.Children.Add(tabScroll);
-        var grid = new Grid { Tag = strip }; Grid.SetRow(grid, 2); shell.Children.Add(grid);
+        panel.EnsurePanes();
+        var grid = new Grid(); Grid.SetRow(grid, 2); shell.Children.Add(grid);
         panelLayouts[panel] = (grid, title);
         for (int r = 0; r < panel.Rows; r++) grid.RowDefinitions.Add(new RowDefinition());
         for (int c = 0; c < panel.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -642,16 +641,14 @@ public partial class MainWindow : Window
         options.Items.Add(calculatorAction);
         var chatAction = new MenuItem { Header = "Add _chat" };
         options.Items.Add(chatAction);
-        var omniAction = new MenuItem { Header = "Launch _Omni dashboard" };
+        var roostAction = new MenuItem { Header = "Launch _Roost dashboard" };
         var gitAction = new MenuItem { Header = "Launch _Git Bash" };
-        var nativeAuthAction = new MenuItem { Header = "Add Perch _Authenticator" };
-        options.Items.Add(nativeAuthAction);
-        options.Items.Add(omniAction); options.Items.Add(gitAction);
+        options.Items.Add(roostAction); options.Items.Add(gitAction);
         options.Items.Add(new Separator { Style = (Style)FindResource("TileMenuSeparator") });
         options.Items.Add(release);
         var optionsButton = new Button
         {
-            Content = "⋯",
+            Content = "\u22EF",
             ToolTip = "Tile options: Expand, Assign, Release. You can also right-click the title.",
             Width = 24,
             Height = 18,
@@ -697,7 +694,6 @@ public partial class MainWindow : Window
         content.Children.Add(surface);
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
         surface.PanelOcclusions = () => PanelOcclusions(cell);
-        nativeAuthAction.Click += (_, _) => Guard(() => AddNativeAuthenticator(cell));
         calculatorAction.Click += (_, _) => Guard(() => AddCalculator(cell));
         chatAction.Click += (_, _) => Guard(() => AddChat(cell));
         entertainmentAction.Click += (_, _) => Guard(() => AddEntertainment(cell));
@@ -707,10 +703,10 @@ public partial class MainWindow : Window
             cell.Panel.Browsers[cell.Index] = new BrowserTile();
             AttachBrowser(cell);
         });
-        omniAction.Click += (_, _) => Guard(() =>
+        roostAction.Click += (_, _) => Guard(() =>
         {
-            if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for Omni.");
-            AttachOmniTool(cell, explicitTool: true);
+            if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for Roost.");
+            AttachRoostTool(cell, explicitTool: true);
         });
         gitAction.Click += async (_, _) =>
         {
@@ -735,15 +731,14 @@ public partial class MainWindow : Window
             entertainmentAction.IsEnabled = !IsOccupied(cell);
             calculatorAction.IsEnabled = !IsOccupied(cell);
             chatAction.IsEnabled = !IsOccupied(cell);
-            omniAction.IsEnabled = !IsOccupied(cell);
+            roostAction.IsEnabled = !IsOccupied(cell);
             gitAction.IsEnabled = !IsOccupied(cell);
-            nativeAuthAction.IsEnabled = !IsOccupied(cell);
             timerAction.IsEnabled = !IsOccupied(cell) || cell.TimerView != null;
             timerAction.Header = cell.TimerView != null ? "Edit _timer..." : "Add _timer...";
             assign.IsEnabled = WindowList.SelectedItem is WindowInfo;
             expand.ToolTip = expand.IsEnabled ? "Open this tile in its own resizable panel." : "Assign an app or add a tool to this tile first.";
             assign.ToolTip = assign.IsEnabled ? "Assign the selected sidebar application to this tile." : "Select an application in the sidebar first.";
-            release.ToolTip = cell.CalculatorView != null ? "Remove Calculator from this tile." : cell.EntertainmentView != null ? "Return PIP to the desktop, stop media playback, and remove Entertainment." : cell.MovieView != null ? "Stop playback and remove MyMovies from the tile." : cell.AuthenticatorView != null ? "Remove this authenticator tile. The encrypted vault and accounts are retained." : cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.OmniView != null ? "Stop Omni dashboard and clear this tile." :
+            release.ToolTip = cell.CalculatorView != null ? "Remove Calculator from this tile." : cell.EntertainmentView != null ? "Return PIP to the desktop, stop media playback, and remove Entertainment." : cell.MovieView != null ? "Stop playback and remove MyMovies from the tile." : cell.AuthenticatorView != null ? "Remove this authenticator tile. The encrypted vault and accounts are retained." : cell.ChatView != null ? "Remove this chat tile and its conversations from the layout." : cell.BrowserView != null ? "Close this browser and remove it from the tile." : cell.TimerView != null ? "Remove this timer from the tile." : cell.RoostView != null ? "Stop Roost dashboard and clear this tile." :
                 release.IsEnabled ? "Return the app to the desktop and clear this assignment." : "No app is assigned to this tile.";
         };
         expand.Click += (_, _) => Guard(() => TogglePlayer(cell));
@@ -785,15 +780,9 @@ public partial class MainWindow : Window
     {
         if (syncingToolOptions)
             return;
-        profile.UseOmni = DefaultOmni.IsChecked == true;
+        profile.UseRoost = DefaultRoost.IsChecked == true;
         profile.UseGitBash = DefaultGitBash.IsChecked == true;
-        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
-        {
-            if (view.Terminal.ManuallyOpened) continue;
-            if (!profile.UseGitBash) view.Terminal.Release();
-            else view.Terminal.ResumeAutomaticLoading();
-        }
-        omniAutoPaused = false;
+        roostAutoPaused = false;
         pauseOptionalTools = false;
 
         foreach (var cell in cells)
@@ -808,9 +797,7 @@ public partial class MainWindow : Window
 
     void LoadOptionalTools(object sender, RoutedEventArgs e)
     {
-        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
-            view.Terminal.ResumeAutomaticLoading();
-        omniAutoPaused = false;
+        roostAutoPaused = false;
         pauseOptionalTools = false;
         QueueOptionalTools();
     }
@@ -843,39 +830,36 @@ public partial class MainWindow : Window
                     return;
                 if (!DefaultTools.Enabled(profile, tool))
                     continue;
-                if (tool == DefaultToolKind.GitBash && cells.Where(c => c.OmniView != null && c.Panel.Assignments.TryGetValue(c.Index, out var a) && !a.ExplicitTool).Select(c => c.OmniView).FirstOrDefault() is { } dashboard)
-                {
-                    if (!dashboard.Terminal.AutoPaused)
-                        await OpenOmniTerminalAsync(dashboard);
+                // Roost's Terminal is reserved for applications dropped by the user.
+                if (tool == DefaultToolKind.GitBash && cells.Any(c => c.RoostView != null))
                     continue;
-                }
                 var cell = cells.FirstOrDefault(c => c.Panel.Name.Equals("Tools", StringComparison.OrdinalIgnoreCase) &&
-                    c.Index == DefaultTools.Slot(tool) && (!c.Panel.EnableTabs || c.Panel.TabOrder.Contains(c.Index)));
+                    c.Index == DefaultTools.Slot(tool) && c.Panel.IsSelectedSlot(c.Index));
                 if (cell == null)
                     continue;
                 if (cell.Panel.Calculators.ContainsKey(cell.Index) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index) ||
                     (cell.Panel.Assignments.TryGetValue(cell.Index, out var explicitAssignment) && explicitAssignment.ExplicitTool)) continue;
-                if (tool == DefaultToolKind.Omni && cell.OmniView != null)
+                if (tool == DefaultToolKind.Roost && cell.RoostView != null)
                 {
-                    if (!omniAutoPaused)
-                        AttachOmniTool(cell);
+                    if (!roostAutoPaused)
+                        AttachRoostTool(cell);
                     continue;
                 }
                 // Explicit assignments, including saved ones, always take priority.
                 if (IsOccupied(cell) ||
                     (cell.Panel.Assignments.TryGetValue(cell.Index, out var saved) && saved.DefaultTool == null))
                 {
-                    if (tool == DefaultToolKind.Omni && cell.OmniView == null)
-                        messages.Add("Tools 02 has a manual assignment. Release it and click Load optional tools to dock Omni.");
+                    if (tool == DefaultToolKind.Roost && cell.RoostView == null)
+                        messages.Add("Tools 02 has a manual assignment. Release it and click Load optional tools to dock Roost.");
                     continue;
                 }
 
                 try
                 {
-                    if (tool == DefaultToolKind.Omni)
+                    if (tool == DefaultToolKind.Roost)
                     {
-                        if (!omniAutoPaused)
-                            AttachOmniTool(cell);
+                        if (!roostAutoPaused)
+                            AttachRoostTool(cell);
                         continue;
                     }
                     List<WindowInfo> Candidates() => Native.Windows()
@@ -943,61 +927,19 @@ public partial class MainWindow : Window
     }
 
     IEnumerable<WindowInfo> HostedWindows() => cells.Select(c => c.Surface.Lease?.Window)
-        .Concat(cells.Select(c => c.OmniView?.Terminal.Window)).OfType<WindowInfo>();
+        .Concat(cells.Select(c => c.RoostView?.Terminal.Window)).OfType<WindowInfo>();
 
-    async Task OpenOmniTerminalAsync(OmniDashboardView dashboard, bool explicitRequest = false)
+    void AttachRoostTerminal(RoostDashboardView dashboard, WindowInfo window)
     {
-        if (dashboard.Terminal.Window != null || !openingTerminals.Add(dashboard)) return;
-        int generation = layoutGeneration;
-        bool Current() => !closing && generation == layoutGeneration && (explicitRequest || profile.UseGitBash) &&
-            (explicitRequest || !pauseOptionalTools) && cells.Any(c => c.OmniView == dashboard);
-        dashboard.Terminal.SetBusy(true);
-        try
-        {
-            if (!Current()) return;
-            // Move only an automatic Git Bash assignment. Manual tiles remain owned
-            // by their user even when the optional tools are reloaded.
-            var previous = cells.FirstOrDefault(c => c.Surface.Lease != null &&
-                c.Panel.Assignments.TryGetValue(c.Index, out var a) && !a.ExplicitTool && a.DefaultTool == DefaultToolKind.GitBash);
-            List<WindowInfo> Candidates() => Native.Windows().Where(w => DefaultTools.Matches(DefaultToolKind.GitBash, w) &&
-                !HostedWindows().Any(app => app.Handle == w.Handle)).ToList();
-            WindowInfo? window = previous?.Surface.Lease?.Window;
-            if (window == null)
-            {
-                var candidates = Candidates();
-                if (candidates.Count == 0)
-                {
-                    DefaultTools.Launch(DefaultToolKind.GitBash);
-                    var deadline = DateTime.UtcNow.AddSeconds(10);
-                    while (candidates.Count == 0 && DateTime.UtcNow < deadline)
-                    {
-                        await Task.Delay(200);
-                        if (!Current()) return;
-                        candidates = Candidates();
-                    }
-                }
-                if (candidates.Count != 1)
-                    throw new InvalidOperationException(candidates.Count == 0 ? "Git Bash is not available yet. Retry Open Git Bash." :
-                        "Multiple Git Bash windows found. Leave one unassigned Git Bash window open, then retry.");
-                window = candidates[0];
-            }
-            if (!Current()) return;
-            dashboard.SelectTerminal();
-            if (previous != null) Release(previous, true);
-            dashboard.Terminal.Attach(window);
-            dashboard.Terminal.ManuallyOpened = explicitRequest;
-            Refresh();
-            Status.Text = "Git Bash is docked in Omni's Terminal tab.";
-        }
-        catch (Exception error)
-        {
-            if (Current()) dashboard.Terminal.ShowError(error.Message);
-        }
-        finally
-        {
-            openingTerminals.Remove(dashboard);
-            if (cells.Any(c => c.OmniView == dashboard)) dashboard.Terminal.SetBusy(false);
-        }
+        if (dashboard.Terminal.Window != null) return;
+        foreach (var view in cells.Select(c => c.RoostView).OfType<RoostDashboardView>())
+            if (view.Terminal.Window?.Handle == window.Handle) view.Terminal.Release();
+        var previous = cells.FirstOrDefault(c => c.Surface.Lease?.Window.Handle == window.Handle);
+        if (previous != null) Release(previous, true);
+        dashboard.SelectTerminal();
+        dashboard.Terminal.Attach(window);
+        Refresh();
+        Status.Text = $"Hosted {window.Title} in Roost's Terminal tab.";
     }
 
     IReadOnlyDictionary<uint, string> AssignedApplications()
@@ -1008,24 +950,20 @@ public partial class MainWindow : Window
             .ToDictionary(g => g.Key, g => string.Join(" / ", g.Select(a => a.Title).Distinct()));
     }
 
-    void AttachOmniTool(Cell cell, string? image = null, bool explicitTool = false)
+    void AttachRoostTool(Cell cell, string? image = null, bool explicitTool = false)
     {
-        if (cell.OmniView != null)
+        if (cell.RoostView != null)
         {
-            cell.OmniView!.Start();
+            cell.RoostView!.Start();
             UpdateWatchButton();
-            Status.Text = $"Omni dashboard is running in {cell.Panel.Name}, tile {cell.Index + 1:00}.";
+            Status.Text = $"Roost dashboard is running in {cell.Panel.Name}, tile {cell.Index + 1:00}.";
             return;
         }
         Release(cell, true);
-        var view = new OmniDashboardView(image, AssignedApplications);
-        cell.OmniView = view;
+        var view = new RoostDashboardView(image, AssignedApplications);
+        cell.RoostView = view;
         view.Terminal.Surface.PanelOcclusions = () => PanelOcclusions(cell, view.Terminal.Surface);
-        view.Terminal.OpenRequested += async () =>
-        {
-            pauseOptionalTools = false;
-            await OpenOmniTerminalAsync(view, explicitRequest: true);
-        };
+        view.Terminal.AttachRequested += window => Guard(() => AttachRoostTerminal(view, window));
         view.Terminal.Changed += () => FilterChanged(this, null!);
         view.StateChanged += UpdateWatchButton;
         ((Grid)cell.Surface.Parent).Children.Add(view);
@@ -1033,16 +971,16 @@ public partial class MainWindow : Window
         cell.ExpandAction.IsEnabled = true;
         cell.Panel.Assignments[cell.Index] = new Assignment
         {
-            ProcessName = "omni-monitor",
-            Title = "Omni dashboard",
-            DefaultTool = DefaultToolKind.Omni,
+            ProcessName = "roost-monitor",
+            Title = "Roost dashboard",
+            DefaultTool = DefaultToolKind.Roost,
             ExplicitTool = explicitTool
         };
         try
         {
-            cell.OmniView!.Start();
+            cell.RoostView!.Start();
             UpdateWatchButton();
-            Status.Text = $"Omni dashboard is running in {cell.Panel.Name}, tile {cell.Index + 1:00}.";
+            Status.Text = $"Roost dashboard is running in {cell.Panel.Name}, tile {cell.Index + 1:00}.";
         }
         catch
         {
@@ -1073,16 +1011,14 @@ public partial class MainWindow : Window
         UpdateLabel(cell);
     }
 
-    void AddNativeAuthenticatorTool(object sender, RoutedEventArgs e) => Guard(() => AddNativeAuthenticator(EmptyToolCell()));
-
     void AddNativeAuthenticator(Cell cell)
     {
-        if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for Perch Authenticator.");
+        if (IsOccupied(cell)) throw new InvalidOperationException("Choose an empty tile for Roost Authenticator.");
         cell.Panel.Authenticators[cell.Index] = new AuthenticatorTile();
         AttachNativeAuthenticator(cell);
     }
 
-    void AttachNativeAuthenticator(Cell cell, Perch.Authenticator.AuthenticatorVault? testVault = null)
+    void AttachNativeAuthenticator(Cell cell, Roost.Authenticator.AuthenticatorVault? testVault = null)
     {
         var settings = cell.Panel.Authenticators[cell.Index];
         Release(cell, true);
@@ -1241,7 +1177,7 @@ public partial class MainWindow : Window
             FilterChanged(this, null!);
             return;
         }
-        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
+        foreach (var view in cells.Select(c => c.RoostView).OfType<RoostDashboardView>())
             if (view.Terminal.Window?.Handle == window.Handle) view.Terminal.Release();
         var other = cells.FirstOrDefault(c => c.Surface.Lease?.Window.Handle == window.Handle);
         if (other == cell)
@@ -1304,8 +1240,9 @@ public partial class MainWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center
             }
         };
-        Grid.SetRow(placeholder, cell.Index / cell.Panel.Columns);
-        Grid.SetColumn(placeholder, cell.Index % cell.Panel.Columns);
+        int paneIndex = Math.Max(0, cell.Panel.PaneIndex(cell.Index));
+        Grid.SetRow(placeholder, paneIndex / cell.Panel.Columns);
+        Grid.SetColumn(placeholder, paneIndex % cell.Panel.Columns);
         placeholder.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ClickCount == 2)
@@ -1314,7 +1251,7 @@ public partial class MainWindow : Window
 
         var panelWindow = new Window
         {
-            Title = CellTitle(cell) + " · Panel",
+            Title = CellTitle(cell) + " Â· Panel",
             Owner = this,
             Width = Math.Clamp(ActualWidth * 0.75, 640, 1400),
             Height = Math.Clamp(ActualHeight * 0.8, 420, 1000),
@@ -1325,7 +1262,21 @@ public partial class MainWindow : Window
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false
         };
+        var popoutContent = new DockPanel();
+        var returnButton = new Button
+        {
+            Content = "Return to grid",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(4),
+            Padding = new Thickness(10, 3, 10, 3),
+            ToolTip = "Return this panel to its tile while keeping the app or browser session open."
+        };
+        System.Windows.Automation.AutomationProperties.SetName(returnButton, "Return to grid");
+        returnButton.Click += (_, _) => Guard(() => ReturnPlayer(cell));
+        DockPanel.SetDock(returnButton, Dock.Top);
+        popoutContent.Children.Add(returnButton);
         expandedCells[cell] = new ExpandedPlayer(panelWindow, home, placeholder);
+        BindProfileCommands(panelWindow);
         DarkTitleBar.Attach(panelWindow);
         panelWindow.Closing += (_, e) =>
         {
@@ -1356,7 +1307,9 @@ public partial class MainWindow : Window
             Grid.SetRow(cell.Tile, 0);
             Grid.SetColumn(cell.Tile, 0);
             cell.Header.Visibility = Visibility.Collapsed;
-            panelWindow.Content = cell.Tile;
+            cell.Tile.Margin = new Thickness(1);
+            popoutContent.Children.Add(cell.Tile);
+            panelWindow.Content = popoutContent;
             cell.ExpandAction.Header = "_Return to grid";
             panelWindow.Show();
             panelWindow.UpdateLayout();
@@ -1376,12 +1329,15 @@ public partial class MainWindow : Window
         if (!expandedCells.TryGetValue(cell, out var expanded))
             return;
 
-        if (expanded.Window.Content == cell.Tile)
-            expanded.Window.Content = null;
+        // Detach from the popout's toolbar container before reusing the live tile.
+        if (cell.Tile.Parent is DockPanel popoutContent)
+            popoutContent.Children.Remove(cell.Tile);
+        expanded.Window.Content = null;
         expanded.Home.Children.Remove(expanded.Placeholder);
         cell.Header.Visibility = Visibility.Visible;
-        Grid.SetRow(cell.Tile, cell.Index / cell.Panel.Columns);
-        Grid.SetColumn(cell.Tile, cell.Index % cell.Panel.Columns);
+        int paneIndex = Math.Max(0, cell.Panel.PaneIndex(cell.Index));
+        Grid.SetRow(cell.Tile, paneIndex / cell.Panel.Columns);
+        Grid.SetColumn(cell.Tile, paneIndex % cell.Panel.Columns);
         if (!expanded.Home.Children.Contains(cell.Tile))
             expanded.Home.Children.Add(cell.Tile);
         UpdateLayout();
@@ -1443,7 +1399,7 @@ public partial class MainWindow : Window
 
         Guard(() =>
         {
-            foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
+            foreach (var view in cells.Select(c => c.RoostView).OfType<RoostDashboardView>())
                 view.Terminal.Reconcile();
             foreach (var cell in cells.Where(c => c.Surface.Lease != null))
             {
@@ -1475,14 +1431,15 @@ public partial class MainWindow : Window
         int columns = (int)ColumnsChoice.SelectedItem;
         int rows = (int)RowsChoice.SelectedItem;
         var panel = profile.Panels[i];
-        if (panel.Columns == columns && panel.Rows == rows && cells.Count(c => c.Panel == panel) == panel.Capacity) return;
+        if (panel.Columns == columns && panel.Rows == rows) return;
         CaptureWeights();
         layoutGeneration++;
         var layout = panelLayouts[panel];
-        int capacity = panel.EnableTabs ? 5 : columns * rows;
+        panel.EnsurePanes();
+        var removedSlots = panel.Panes.Skip(columns * rows).SelectMany(pane => pane.TabOrder).ToHashSet();
         int released = 0;
         // Keep surviving cells, their HWND anchors, leases, dashboards and popouts.
-        foreach (var cell in cells.Where(c => c.Panel == panel && c.Index >= capacity).ToList())
+        foreach (var cell in cells.Where(c => c.Panel == panel && removedSlots.Contains(c.Index)).ToList())
         {
             if (IsOccupied(cell)) released++;
             Release(cell, true);
@@ -1492,6 +1449,14 @@ public partial class MainWindow : Window
         }
         panel.Columns = columns;
         panel.Rows = rows;
+        while (panel.Panes.Count > columns * rows) panel.Panes.RemoveAt(panel.Panes.Count - 1);
+        while (panel.Panes.Count < columns * rows) panel.AddPane();
+        panel.SyncTabSummary();
+        int capacity = panel.Capacity;
+        foreach (var cell in cells.Where(c => c.Panel == panel && c.Index >= capacity).ToList())
+        {
+            Release(cell, true); layout.Grid.Children.Remove(cell.Tile); cell.Surface.Dispose(); cells.Remove(cell);
+        }
         panel.ColumnProportions.Clear(); panel.RowProportions.Clear();
         foreach (int key in panel.Assignments.Keys.Where(k => k >= capacity).ToList()) panel.Assignments.Remove(key);
         foreach (int key in panel.Timers.Keys.Where(k => k >= capacity).ToList()) panel.Timers.Remove(key);
@@ -1511,8 +1476,9 @@ public partial class MainWindow : Window
             var cell = cells.FirstOrDefault(c => c.Panel == panel && c.Index == index);
             if (cell == null) { CreateCell(panel, index, layout.Grid); continue; }
             UIElement tile = expandedCells.TryGetValue(cell, out var expanded) ? expanded.Placeholder : cell.Tile;
-            Grid.SetRow(tile, index / columns);
-            Grid.SetColumn(tile, index % columns);
+            int paneIndex = panel.PaneIndex(index);
+            Grid.SetRow(tile, Math.Max(0, paneIndex) / columns);
+            Grid.SetColumn(tile, Math.Max(0, paneIndex) % columns);
         }
         cells.Sort((a, b) => a.Panel == b.Panel ? a.Index.CompareTo(b.Index) : profile.Panels.IndexOf(a.Panel).CompareTo(profile.Panels.IndexOf(b.Panel)));
         ConfigureDividers(panel);
@@ -1587,7 +1553,7 @@ public partial class MainWindow : Window
         ReleaseEvery(false);
         profile = new()
         {
-            Name = "Players 2×6 + Tools 1×4",
+            Name = "Players 2Ã—6 + Tools 1Ã—4",
             Panels = new()
             {
                 new()
@@ -1611,18 +1577,40 @@ public partial class MainWindow : Window
     });
     void SaveProfile(object s, RoutedEventArgs e) => Guard(() => SaveProfileCore(false));
     void SaveProfileAs(object s, RoutedEventArgs e) => Guard(() => SaveProfileCore(true));
+    void BindProfileCommands(Window window)
+    {
+        window.CommandBindings.Add(new CommandBinding(ApplicationCommands.Save, SaveProfile));
+        window.CommandBindings.Add(new CommandBinding(ApplicationCommands.Open, OpenProfile));
+        window.InputBindings.Add(new KeyBinding(ApplicationCommands.Save, Key.S, ModifierKeys.Control));
+        window.InputBindings.Add(new KeyBinding(ApplicationCommands.Open, Key.O, ModifierKeys.Control));
+    }
+
     void SaveProfileCore(bool saveAs)
     {
-        CaptureWeights();
+        var owner = OwnedWindows.Cast<Window>().FirstOrDefault(window => window.IsActive) ?? this;
+        string? destination = profilePath;
         Directory.CreateDirectory(Profiles.Folder);
         if (saveAs || profilePath == null)
         {
             var dialog = new SaveFileDialog { InitialDirectory = Profiles.Folder,
-                Filter = "Workspace profile (*.json)|*.json", FileName = profilePath == null ? "workspace.json" : Path.GetFileName(profilePath) };
-            if (dialog.ShowDialog(this) != true) return;
-            profilePath = dialog.FileName;
+                Filter = "Workspace profile (*.json)|*.json", OverwritePrompt = false,
+                FileName = profilePath == null ? "workspace.json" : Path.GetFileName(profilePath) };
+            if (dialog.ShowDialog(owner) != true) return;
+            destination = dialog.FileName;
         }
-        Profiles.Save(profilePath, profile);
+        var body = new StackPanel { Margin = new Thickness(15) };
+        body.Children.Add(new TextBlock { Text = File.Exists(destination) ? "Save changes and replace this profile?" : "Save this profile?", TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = destination, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) });
+        var confirmation = OptionsDialog("Save profile", body);
+        confirmation.Owner = owner;
+        var save = new Button { Content = "Save", IsDefault = true };
+        save.Click += (_, _) => confirmation.DialogResult = true;
+        body.Children.Add(save);
+        body.Children.Add(new Button { Content = "Cancel", IsCancel = true });
+        if (confirmation.ShowDialog() != true) return;
+        CaptureWeights();
+        Profiles.Save(destination!, profile);
+        profilePath = destination;
         Status.Text = $"Saved {profilePath}";
     }
     void ExitApp(object s, RoutedEventArgs e) => Close();
@@ -1652,35 +1640,56 @@ public partial class MainWindow : Window
         var columns = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
         var rows = new ComboBox { ItemsSource = Enumerable.Range(1, 6) };
         var dividers = new CheckBox { Content = "Enable resize dividers", Foreground = Foreground, IsChecked = false, Margin = new Thickness(3, 8, 3, 3) };
-        var tabOption = new CheckBox { Content = "Tab", Foreground = Foreground, Margin = new Thickness(12, 8, 3, 3) };
+        var paneChoice = new ComboBox();
+        var tabOption = new CheckBox { Content = "Enable tabs in selected pane", Foreground = Foreground, Margin = new Thickness(3, 8, 3, 3),
+            ToolTip = "Each pane can have its own tabs. Turning tabs off keeps its selected content visible and retains the other tabs for when you turn them on again." };
         foreach (var pair in new[] { ("Panel", choose), ("Columns", columns), ("Rows", rows) })
         { body.Children.Add(new TextBlock { Text = pair.Item1 }); body.Children.Add(pair.Item2); }
-        var layoutOptions = new StackPanel { Orientation = Orientation.Horizontal };
-        layoutOptions.Children.Add(dividers); layoutOptions.Children.Add(tabOption);
-        body.Children.Add(layoutOptions);
+        body.Children.Add(dividers);
+        body.Children.Add(new TextBlock { Text = "Pane (row, column)" }); body.Children.Add(paneChoice);
+        body.Children.Add(tabOption);
+        void RefreshPaneOption()
+        {
+            int selectedPanel = choose.SelectedIndex;
+            int paneIndex = paneChoice.SelectedIndex;
+            tabOption.IsChecked = selectedPanel >= 0 && paneIndex >= 0 &&
+                paneIndex < profile.Panels[selectedPanel].Panes.Count && profile.Panels[selectedPanel].Panes[paneIndex].EnableTabs;
+        }
+        void RefreshPaneChoices()
+        {
+            if (columns.SelectedItem is not int columnCount || rows.SelectedItem is not int rowCount) return;
+            int selectedPane = Math.Max(0, paneChoice.SelectedIndex);
+            paneChoice.ItemsSource = Enumerable.Range(0, columnCount * rowCount)
+                .Select(index => $"Pane {index + 1} (row {index / columnCount + 1}, column {index % columnCount + 1})").ToList();
+            paneChoice.SelectedIndex = Math.Min(selectedPane, columnCount * rowCount - 1);
+            RefreshPaneOption();
+        }
+        paneChoice.SelectionChanged += (_, _) => RefreshPaneOption();
+        columns.SelectionChanged += (_, _) => RefreshPaneChoices();
+        rows.SelectionChanged += (_, _) => RefreshPaneChoices();
         choose.SelectionChanged += (_, _) => { int i = choose.SelectedIndex; if (i < 0) return;
             name.Text = profile.Panels[i].Name; PanelChoice.SelectedIndex = i; columns.SelectedItem = profile.Panels[i].Columns; rows.SelectedItem = profile.Panels[i].Rows;
             dividers.IsChecked = profile.Panels[i].EnableResizeDividers;
-            tabOption.IsChecked = profile.Panels[i].EnableTabs; };
+            RefreshPaneChoices(); };
         choose.SelectedIndex = Math.Max(0, PanelChoice.SelectedIndex);
         var dialog = OptionsDialog("Configure panels", body);
         var apply = new Button { Content = "Apply grid", IsDefault = true };
         apply.Click += (_, _) => { if (string.IsNullOrWhiteSpace(name.Text) || choose.SelectedIndex < 0) return;
             var panel = profile.Panels[choose.SelectedIndex];
-            bool disablingTabs = panel.EnableTabs && tabOption.IsChecked != true;
-            if (!SetPanelTabMode(panel, tabOption.IsChecked == true)) return;
-            if (disablingTabs && (int)columns.SelectedItem * (int)rows.SelectedItem < panel.TabOrder.Max() + 1)
-                columns.SelectedItem = Math.Min(6, (int)Math.Ceiling((panel.TabOrder.Max() + 1d) / (int)rows.SelectedItem));
+            int selectedPane = Math.Max(0, paneChoice.SelectedIndex);
+            bool enablePaneTabs = tabOption.IsChecked == true;
             panel.Name = name.Text.Trim();
             panel.EnableResizeDividers = dividers.IsChecked == true;
             PanelChoice.ItemsSource = profile.Panels.Select(p => p.Name).ToList();
             PanelChoice.SelectedIndex = choose.SelectedIndex;
             ColumnsChoice.SelectedItem = columns.SelectedItem; RowsChoice.SelectedItem = rows.SelectedItem;
             ApplyGrid(this, new RoutedEventArgs());
+            SetPaneTabMode(panel, selectedPane, enablePaneTabs);
             ConfigureDividers(panel); UpdateLayout(); ResizeDockedWindows();
             panelLayouts[panel].Title.Text = $"{panel.Name}  /  {panel.Columns} columns x {panel.Rows} rows";
             foreach (var cell in cells.Where(c => c.Panel == panel)) UpdateLabel(cell);
             int selected = choose.SelectedIndex; choose.ItemsSource = profile.Panels.Select(p => p.Name).ToList(); choose.SelectedIndex = selected;
+            paneChoice.SelectedIndex = selectedPane;
         };
         body.Children.Add(apply);
         var done = new Button { Content = "Close", IsCancel = true }; body.Children.Add(done);
@@ -1694,7 +1703,8 @@ public partial class MainWindow : Window
             InitialDirectory = Profiles.Folder,
             Filter = "Workspace profile (*.json)|*.json"
         };
-        if (dialog.ShowDialog(this) != true)
+        var owner = OwnedWindows.Cast<Window>().FirstOrDefault(window => window.IsActive) ?? this;
+        if (dialog.ShowDialog(owner) != true)
             return;
         var loaded = Profiles.Load(dialog.FileName);
         ReleaseEvery(false);
@@ -1752,11 +1762,11 @@ public partial class MainWindow : Window
                 continue;
             if (!a.ExplicitTool && a.DefaultTool is { } disabledTool && !DefaultTools.Enabled(profile, disabledTool))
                 continue;
-            if (a.DefaultTool == DefaultToolKind.Omni)
+            if (a.DefaultTool == DefaultToolKind.Roost)
             {
                 try
                 {
-                    AttachOmniTool(c, explicitTool: a.ExplicitTool);
+                    AttachRoostTool(c, explicitTool: a.ExplicitTool);
                     attached++;
                 }
                 catch (Exception error)
@@ -1805,9 +1815,7 @@ public partial class MainWindow : Window
 
         Status.Text = $"Restored {attached}; unavailable or ambiguous: {missing}; failed: {errors.Count}. " + string.Join("; ", errors.Distinct());
         pauseOptionalTools = false;
-        omniAutoPaused = false;
-        foreach (var view in cells.Select(c => c.OmniView).OfType<OmniDashboardView>())
-            view.Terminal.ResumeAutomaticLoading();
+        roostAutoPaused = false;
         QueueOptionalTools();
     }
 
@@ -1853,7 +1861,7 @@ public partial class MainWindow : Window
         }
     }
 
-    internal void RunNativeAuthenticatorSmokeTest(Perch.Authenticator.AuthenticatorVault vault)
+    internal void RunNativeAuthenticatorSmokeTest(Roost.Authenticator.AuthenticatorVault vault)
     {
         AddPanel(this, new RoutedEventArgs()); var cell = cells.First();
         cell.Panel.Authenticators[cell.Index] = new AuthenticatorTile();
@@ -1875,7 +1883,7 @@ public partial class MainWindow : Window
         PanelChoice.SelectedIndex = 0; ColumnsChoice.SelectedItem = 1; RowsChoice.SelectedItem = 1;
         ApplyGrid(this, new RoutedEventArgs());
         var cell = cells.First();
-        foreach (var process in new[] { "HD-Player", "fixture", "firefox", "omni-terminal" })
+        foreach (var process in new[] { "HD-Player", "fixture", "firefox", "roost-terminal" })
         {
             nint fixture = Native.CreateWindowEx(0, "button", "Panel overlap fixture", 0x10CF0000, 30, 40, 300, 240, 0, 0, 0, 0);
             if (fixture == 0) throw new Exception("Could not create panel overlap fixture.");
@@ -1884,18 +1892,18 @@ public partial class MainWindow : Window
             {
                 var window = new WindowInfo(fixture, process == "firefox" ? "Picture-in-Picture" : "Panel fixture", process);
                 var surface = cell.Surface;
-                if (process == "omni-terminal")
+                if (process == "roost-terminal")
                 {
-                    AttachOmniTool(cell, "overlap-fixture-no-such-process.exe");
-                    cell.OmniView!.SelectTerminal(); UpdateLayout();
-                    surface = cell.OmniView.Terminal.Surface;
-                    cell.OmniView.Terminal.Attach(window);
+                    AttachRoostTool(cell, "overlap-fixture-no-such-process.exe");
+                    cell.RoostView!.SelectTerminal(); UpdateLayout();
+                    surface = cell.RoostView.Terminal.Surface;
+                    cell.RoostView.Terminal.Attach(window);
                 }
                 else Attach(cell, window);
                 AddPanel(this, new RoutedEventArgs());
                 var front = profile.Panels.Last(); front.X = 0.2; front.Y = 0.2; front.Width = 0.5; front.Height = 0.65;
                 ArrangePanels(); UpdateLayout(); ResizeDockedWindows();
-                var point = process == "omni-terminal"
+                var point = process == "roost-terminal"
                     ? surface.PointToScreen(new Point(surface.ActualWidth * 0.4, surface.ActualHeight * 0.4))
                     : panelFrames[front].PointToScreen(new Point(40, 12));
                 void ExpectCut(bool cut)
@@ -2145,15 +2153,15 @@ public partial class MainWindow : Window
     {
         var player = cells.First(c => c.Panel.Name == "Players");
         var tools = profile.Panels.Single(p => p.Name == "Tools");
-        var omni = cells.Single(c => c.Panel == tools && c.Index == 1);
+        var roost = cells.Single(c => c.Panel == tools && c.Index == 1);
         nint extra = Native.CreateWindowEx(0, "button", "Panel resize fixture", 0x00CF0000, 20, 20, 320, 240, 0, 0, 0, 0);
         try
         {
             Attach(player, fixture);
             var lease = player.Surface.Lease;
             var anchor = player.Surface.Handle;
-            AttachOmniTool(omni, "omni-resize-no-such-process.exe");
-            var dashboard = omni.OmniView!;
+            AttachRoostTool(roost, "roost-resize-no-such-process.exe");
+            var dashboard = roost.RoostView!;
             dashboard.Pause();
             TogglePlayer(player);
             var popout = expandedCells[player].Window;
@@ -2167,7 +2175,7 @@ public partial class MainWindow : Window
                 if (tools.Columns != columns || tools.Rows != rows || cells.Count(c => c.Panel == tools) != columns * rows)
                     throw new Exception("Tools panel failed to resize.");
                 if (!cells.Contains(player) || player.Surface.Lease != lease || player.Surface.Handle != anchor ||
-                    expandedCells[player].Window != popout || !popout.IsVisible || omni.OmniView != dashboard || dashboard.IsRunning)
+                    expandedCells[player].Window != popout || !popout.IsVisible || roost.RoostView != dashboard || dashboard.IsRunning)
                     throw new Exception("Panel resize changed an application, native anchor, popout or paused dashboard.");
             }
             ResizeTools(1, 4);
@@ -2185,7 +2193,7 @@ public partial class MainWindow : Window
         finally
         {
             Release(player, true);
-            Release(omni, true);
+            Release(roost, true);
             foreach (var cell in cells.Where(c => c.Surface.Lease?.Window.Handle == extra).ToList()) Release(cell, true);
             Native.DestroyWindow(extra);
         }
@@ -2195,17 +2203,17 @@ public partial class MainWindow : Window
     {
         var taskCell = cells.Single(c => c.Panel.Name == "Tools" && c.Index == 1);
         var gitCell = cells.Single(c => c.Panel.Name == "Tools" && c.Index == 2);
-        if (!profile.UseOmni || !profile.UseGitBash)
+        if (!profile.UseRoost || !profile.UseGitBash)
             throw new Exception("Optional tools are not enabled in the default profile.");
 
-        AttachDefaultTool(taskCell, fixture, DefaultToolKind.Omni);
-        DefaultOmni.IsChecked = false;
+        AttachDefaultTool(taskCell, fixture, DefaultToolKind.Roost);
+        DefaultRoost.IsChecked = false;
         if (taskCell.Surface.Lease != null || taskCell.Panel.Assignments.ContainsKey(1) || !Native.IsWindow(fixture.Handle))
-            throw new Exception("Disabling optional Omni did not release its window safely.");
+            throw new Exception("Disabling optional Roost did not release its window safely.");
 
         Attach(taskCell, fixture);
-        DefaultOmni.IsChecked = true;
-        DefaultOmni.IsChecked = false;
+        DefaultRoost.IsChecked = true;
+        DefaultRoost.IsChecked = false;
         if (taskCell.Surface.Lease == null)
             throw new Exception("Disabling an optional tool removed a manual assignment.");
         Release(taskCell, true);
@@ -2215,7 +2223,7 @@ public partial class MainWindow : Window
         if (gitCell.Surface.Lease != null || gitCell.Panel.Assignments.ContainsKey(2) || !Native.IsWindow(fixture.Handle))
             throw new Exception("Disabling optional Git Bash did not release its window safely.");
 
-        DefaultOmni.IsChecked = true;
+        DefaultRoost.IsChecked = true;
         DefaultGitBash.IsChecked = true;
         ReleaseAll(this, new RoutedEventArgs());
         if (!pauseOptionalTools)
@@ -2223,21 +2231,21 @@ public partial class MainWindow : Window
         pauseOptionalTools = false;
     }
 
-    internal void RunOmniDockSmokeTest(WindowInfo fixture)
+    internal void RunRoostDockSmokeTest(WindowInfo fixture)
     {
         var cell = cells.Single(c => c.Panel.Name == "Tools" && c.Index == 1);
-        AttachOmniTool(cell);
+        AttachRoostTool(cell);
         try
         {
-            var view = cell.OmniView!;
+            var view = cell.RoostView!;
             var deadline = DateTime.UtcNow.AddSeconds(10);
             while (!view.HasSnapshot && DateTime.UtcNow < deadline)
             {
                 Thread.Sleep(20);
                 Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
             }
-            if (!view.HasSnapshot || cell.Surface.Lease != null || cell.Panel.Assignments[cell.Index].DefaultTool != DefaultToolKind.Omni)
-                throw new Exception("Omni dashboard did not sample the native backend.");
+            if (!view.HasSnapshot || cell.Surface.Lease != null || cell.Panel.Assignments[cell.Index].DefaultTool != DefaultToolKind.Roost)
+                throw new Exception("Roost dashboard did not sample the native backend.");
             var assignedCell = cells.First(c => c.Panel.Name == "Players");
             Attach(assignedCell, fixture);
             Native.GetWindowThreadProcessId(fixture.Handle, out var fixturePid);
@@ -2247,25 +2255,25 @@ public partial class MainWindow : Window
             dashboardPreview.Render(view);
             var dashboardPng = new System.Windows.Media.Imaging.PngBitmapEncoder();
             dashboardPng.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(dashboardPreview));
-            using (var file = File.Create(Path.Combine(Path.GetTempPath(), "stallworth-omni-process-preview.png"))) dashboardPng.Save(file);
+            using (var file = File.Create(Path.Combine(Path.GetTempPath(), "stallworth-roost-process-preview.png"))) dashboardPng.Save(file);
             Release(assignedCell, true);
             view.VerifyFilters(fixturePid);
             TogglePlayer(cell);
-            if (!expandedCells.ContainsKey(cell) || cell.OmniView != view || !view.IsRunning)
-                throw new Exception("Expanding Omni replaced the dashboard.");
+            if (!expandedCells.ContainsKey(cell) || cell.RoostView != view || !view.IsRunning)
+                throw new Exception("Expanding Roost replaced the dashboard.");
             ReturnPlayer(cell);
             view.Pause();
             if (view.IsRunning || !view.HasSnapshot) throw new Exception("Pause did not retain the sample.");
-            AttachOmniTool(cell);
-            if (cell.OmniView != view || !view.IsRunning) throw new Exception("Resume replaced the dashboard.");
-            DefaultOmni.IsChecked = false;
-            if (cell.OmniView != null || view.IsRunning) throw new Exception("Opt-out did not stop the dashboard.");
+            AttachRoostTool(cell);
+            if (cell.RoostView != view || !view.IsRunning) throw new Exception("Resume replaced the dashboard.");
+            DefaultRoost.IsChecked = false;
+            if (cell.RoostView != null || view.IsRunning) throw new Exception("Opt-out did not stop the dashboard.");
         }
-        finally { Release(cell, true); DefaultOmni.IsChecked = true; }
+        finally { Release(cell, true); DefaultRoost.IsChecked = true; }
     }
-    internal void RunOmniTerminalSmokeTest(WindowInfo fixture)
+    internal void RunRoostTerminalSmokeTest(WindowInfo fixture)
     {
-        var omni = cells.First(c => c.Panel.Name == "Tools" && c.Index == 1);
+        var roost = cells.First(c => c.Panel.Name == "Tools" && c.Index == 1);
         var git = cells.First(c => c.Panel.Name == "Tools" && c.Index == 2);
         var originalStyle = Native.GetStyle(fixture.Handle, -16);
         var originalOwner = Native.GetStyle(fixture.Handle, -8);
@@ -2273,15 +2281,19 @@ public partial class MainWindow : Window
         DefaultGitBash.IsChecked = true;
         try
         {
-            AttachOmniTool(omni, "omni-terminal-no-such-process.exe");
-            var view = omni.OmniView!;
+            AttachRoostTool(roost, "roost-terminal-no-such-process.exe");
+            var view = roost.RoostView!;
             AttachDefaultTool(git, fixture, DefaultToolKind.GitBash);
-            OpenOmniTerminalAsync(view).GetAwaiter().GetResult(); // Existing fixture: no asynchronous launch.
+            if (view.Terminal.Window != null) throw new Exception("Terminal did not start empty.");
+            ApplyOptionalToolsAsync().GetAwaiter().GetResult();
+            if (view.Terminal.Window != null || git.Surface.Lease?.Window.Handle != fixture.Handle)
+                throw new Exception("Optional tools populated Terminal or moved an existing application.");
+            AttachRoostTerminal(view, fixture);
             var terminal = view.Terminal;
             var lease = terminal.Surface.Lease;
             var anchor = terminal.Surface.Handle;
             if (terminal.Window?.Handle != fixture.Handle || git.Surface.Lease != null || git.Panel.Assignments.ContainsKey(git.Index))
-                throw new Exception("Automatic Git Bash assignment did not move into Omni's Terminal tab.");
+                throw new Exception("Dropped application did not move into Roost's Terminal tab.");
             if (Native.GetParent(fixture.Handle) != anchor || !terminal.IsVisible)
                 throw new Exception("Terminal shell is not hosted in its visible native surface.");
             Native.GetWindowThreadProcessId(fixture.Handle, out var pid);
@@ -2298,19 +2310,22 @@ public partial class MainWindow : Window
                 if (terminal.Surface.Lease != lease || terminal.Surface.Handle != anchor || !Native.IsWindowVisible(fixture.Handle))
                     throw new Exception($"Tab switching recreated or lost the shell session: same lease={terminal.Surface.Lease == lease}, same anchor={terminal.Surface.Handle == anchor}, visible={Native.IsWindowVisible(fixture.Handle)}, surface visible={terminal.Surface.IsVisible}, terminal visible={terminal.IsVisible}, anchor style=0x{(long)Native.GetStyle(anchor, -16):X}, shell style=0x{(long)Native.GetStyle(fixture.Handle, -16):X}, parent=0x{Native.GetParent(fixture.Handle):X}, size={terminal.Surface.ActualWidth}x{terminal.Surface.ActualHeight}.");
             }
-            TogglePlayer(omni);
-            ReturnPlayer(omni);
+            TogglePlayer(roost);
+            ReturnPlayer(roost);
             if (terminal.Surface.Lease != lease || terminal.Window?.Handle != fixture.Handle)
-                throw new Exception("Expanding Omni lost its terminal session.");
+                throw new Exception("Expanding Roost lost its terminal session.");
             DefaultGitBash.IsChecked = false;
-            if (terminal.Window != null || Native.GetStyle(fixture.Handle, -16) != originalStyle || Native.GetStyle(fixture.Handle, -8) != originalOwner)
-                throw new Exception("Disabling Git Bash did not restore the nested shell to the desktop.");
+            if (terminal.Window?.Handle != fixture.Handle)
+                throw new Exception("Git Bash defaults changed a manually dropped application.");
+            terminal.Release();
+            if (Native.GetStyle(fixture.Handle, -16) != originalStyle || Native.GetStyle(fixture.Handle, -8) != originalOwner)
+                throw new Exception("Terminal Release did not restore the application to the desktop.");
             DefaultGitBash.IsChecked = true;
             view.SelectTerminal();
             terminal.Attach(fixture);
             terminal.Release();
-            if (!terminal.AutoPaused || !Native.IsWindow(fixture.Handle) || Native.GetParent(fixture.Handle) != originalOwner)
-                throw new Exception("Terminal Release did not pause redocking and preserve the shell.");
+            if (terminal.Window != null || !Native.IsWindow(fixture.Handle) || Native.GetParent(fixture.Handle) != originalOwner)
+                throw new Exception("Terminal Release did not clear the pane and preserve the application.");
             terminal.Attach(fixture);
             ReleaseAll(this, new RoutedEventArgs());
             if (!Native.IsWindow(fixture.Handle) || Native.GetStyle(fixture.Handle, -16) != originalStyle || Native.GetStyle(fixture.Handle, -8) != originalOwner)
@@ -2318,7 +2333,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            Release(omni, true);
+            Release(roost, true);
             Release(git, true);
             pauseOptionalTools = false;
         }

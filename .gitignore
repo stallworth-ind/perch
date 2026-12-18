@@ -1,19 +1,16 @@
 # Generated native / managed output
 **/bin/
 **/obj/
+Roost/build/
+# Retired local build output
 Omni/build/
 **/artifacts/
 **/__pycache__/
 *.py[cod]
 .vs/
 .vscode/
-*.py
-
-# Machine-specific instance/account settings
-/config.ini
-
 # Local diagnostics
 *.log
 
-# BlueStacks snapshots may contain full guest disks and private app data
+# Local backups may contain private app data
 /snapshots/

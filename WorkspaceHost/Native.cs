@@ -8,6 +8,9 @@ public record WindowInfo(nint Handle, string Title, string ProcessName, string? 
 {
     public bool IsBorderlands2 => ProcessName.Equals("Borderlands2", StringComparison.OrdinalIgnoreCase);
 
+    public bool IsVisualStudioCode => ProcessName.Equals("Code", StringComparison.OrdinalIgnoreCase) ||
+        ProcessName.Equals("Code - Insiders", StringComparison.OrdinalIgnoreCase);
+
     public bool IsPictureInPicture =>
         new[] { "firefox", "chrome", "msedge", "brave", "opera", "vivaldi" }
             .Contains(ProcessName, StringComparer.OrdinalIgnoreCase) &&
@@ -350,13 +353,15 @@ internal sealed class WindowLease
     {
         Window = window;
         this.screenBounds = screenBounds;
+        // VS Code's Electron window retains its native hierarchy and DPI context;
+        // foreign child parenting can leave a large blank overlay over the host.
         // Browser PiP must retain its native top-level activation/hover
         // behavior instead of inheriting focus state from a foreign parent.
         // Borderlands 2 uses screen coordinates for its window placement. A
         // foreign child parent makes those coordinates relative to the tile,
         // so retain its top-level window just as we do for GPU-backed players.
         IsNativeDock = window.ProcessName.Equals("HD-Player", StringComparison.OrdinalIgnoreCase) ||
-            window.IsBorderlands2 || window.IsPictureInPicture;
+            window.IsBorderlands2 || window.IsPictureInPicture || window.IsVisualStudioCode;
         if (!Native.IsWindow(window.Handle))
             throw new InvalidOperationException("This window has closed. Refresh the window list.");
         visible = Native.IsWindowVisible(window.Handle);

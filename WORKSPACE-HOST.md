@@ -1,16 +1,18 @@
 # Perch desktop workspace
 
-**Current version: Prototype 0.13.0. This is not a beta release.**
+**Current version: Demo 0.14.0. This is not a beta release.**
+
+Perch is a C# / WPF desktop host for arranging running Windows applications in saved panel grids. Roost provides process and network diagnostics, a terminal, and Authenticator within the workspace.
 
 ## Native tools and panel improvements (Prototype 0.13.0)
 
-- Native **Perch Authenticator**: compact account codes, countdowns, Copy, setup-key/account-URI and QR-image import, passphrase and Windows-protected vault, encrypted backup/restore, and automatic locking. Its generator and vault are in the independent `Authenticator/` library for later standalone hosting. Profiles retain only the tile marker. This remains an unaudited prototype; retain a working authenticator and recovery methods while evaluating it.
+- Native **Roost Authenticator**: compact account codes, countdowns, Copy, setup-key/account-URI and QR-image import, passphrase and Windows-protected vault, encrypted backup/restore, and automatic locking. Its generator and vault are in the independent `Roost/Authenticator/` library for later standalone hosting. Profiles retain only the tile marker. This remains an unaudited prototype; retain a working authenticator and recovery methods while evaluating it.
 - **Chat**: OpenAI, Claude, and custom compatible providers, multiple conversations with drafts, streaming replies and cancellation, and API keys stored in Windows Credential Manager.
 - **MyTunes**: local folder scanning, track selection, playback, seeking, volume, and saved folder settings.
 - **MyMovies**: native video playback with aspect-preserving black letterboxing, file selection, pause/stop, seeking, volume/mute, and saved position. Expand/Return retains playback; profile restore loads the file paused. Actual format support depends on Windows codecs. Use `--movie-self-test` to check generated local AVI playback and lifecycle behavior.
 - **Panels**: foreground panel clipping for overlapping native applications, selection to bring panels forward, and manual screen refresh.
 
-See [README](README.md) for current setup, limitations, and test commands. The screenshots there were captured on Prototype 0.12.6; the historical feature sections below retain their original version numbers.
+See [README](README.md) for current setup, limitations, and test commands. Screenshots are labeled with their prototype versions; the historical feature sections below retain their original version numbers.
 
 
 ## Layout panels
@@ -21,11 +23,11 @@ Use **Configure** on a panel to edit its name, columns, and rows. Use **X** to c
 
 Save a profile to retain panel positions and sizes. Open it through **File > Profiles > Open**, then **Restore assignments** to reattach running apps. Older profiles open in their original weighted column arrangement and can then be moved freely. The Players/Tools layouts remain available under **Layout > Presets**. Optional automatic tools still use the named Tools panel.
 
-A C# / WPF desktop host for arranging running application windows in saved panel grids. Existing BlueStacks Python scripts and config.ini remain independent and unchanged.
+Use **Ctrl+S** to save and **Ctrl+O** to open a profile, including from expanded panels. Saving requires **Save / Cancel** confirmation before writing the file. Launch applications normally, then assign their windows from **Available Applications**.
 
 ## Resize panels without releasing applications (Prototype 0.12.6)
 
-**Configure panels > Apply grid** updates only the selected panel in place. Increasing Tools from three to four rows keeps existing native assignments, anchors, popouts, and Omni's dashboard and paused state. Changing columns rearranges surviving slots by their existing slot numbers. Shrinking releases only applications whose slots no longer exist; applications in surviving slots and other panels remain attached. No-op grid changes leave the workspace alone. Tests cover growth, column changes, paused Omni, an independent popout, and releasing only a removed fourth slot. Preset/profile replacement and removing entire panels retain their existing rebuild behavior.
+**Configure panels > Apply grid** updates only the selected panel in place. Increasing Tools from three to four rows keeps existing native assignments, anchors, popouts, and Roost's dashboard and paused state. Changing columns rearranges surviving slots by their existing slot numbers. Shrinking releases only applications whose slots no longer exist; applications in surviving slots and other panels remain attached. No-op grid changes leave the workspace alone. Tests cover growth, column changes, paused Roost, an independent popout, and releasing only a removed fourth slot. Preset/profile replacement and removing entire panels retain their existing rebuild behavior.
 
 ## Passive native PiP (Prototype 0.12.5)
 
@@ -33,13 +35,15 @@ Browser Picture-in-Picture retains its original top-level native hierarchy and s
 
 ## Collapsible application list (Prototype 0.12.4)
 
-Click **×** beside **Available Applications** to close the sidebar and reclaim its full width, with no collapsed rail. Press **Ctrl+Shift+A** in Perch to reopen it, or toggle **View > Available Applications**. Ctrl+A retains its normal select-all behavior in text fields. The filter and selected application are retained. Assigned applications stay attached and resize with the workspace. Visibility is temporary for the current host session.
+Click **×** beside **Available Applications** to close the sidebar and reclaim its full width, with no collapsed rail. Press **Ctrl+Shift+A** in Perch to toggle it open or closed, or toggle **View > Available Applications**. Ctrl+A retains its normal select-all behavior in text fields. The filter and selected application are retained. Assigned applications stay attached and resize with the workspace. Visibility is temporary for the current host session.
 
 ## Clean popouts (Prototype 0.12.3)
 
 Move or resize an expanded app using the Perch wrapper's title bar and borders. Perch cancels independent native app move/resize loops while the app is hosted. If an app temporarily rejects docking coordinates, its visible area is clipped to the wrapper and placement is retried; the layout callback does not terminate Perch. Releasing the app removes the movement guard and restores its normal desktop behavior.
 
-Expanded applications hide the workspace tile's title/menu strip. The regular popout title bar and the application's own controls remain. Close the popout with its regular **X** to return the same application to its grid tile; the slim title/menu strip reappears automatically. This applies to BlueStacks, PiP, tools, and Omni. The grid placeholder and Layout menu can also return applications. Existing expansion checks verify removal and restoration of the strip, including return through the window close button.
+Expanded applications hide the workspace tile's title/menu strip. A **Return to grid** button remains above the content, alongside the regular popout title bar and the application's own controls. Use that button or the popout's regular **X** to return the same application to its grid tile; the slim title/menu strip reappears automatically. This applies to BlueStacks, PiP, tools, browsers, and Roost. The grid placeholder and Layout menu can also return applications. Browser regression checks cover caption close, maximized close, and the Return button while retaining the same page session.
+
+VS Code and VS Code Insiders use top-level native docking rather than foreign child parenting. Perch clips the editor to the tile or popout content bounds so it cannot cover the host controls, and Release restores its original desktop window state. Fixture tests cover assignment, placement correction, resize, Expand/Return, popout close, and release; a live editor check is still required.
 
 ## BlueStacks controls in popouts (Prototype 0.12.2)
 
@@ -49,11 +53,11 @@ To restart FHC while keeping the instance running, expand its tile, open **Recen
 
 ## Process monitoring (Prototype 0.12)
 
-Omni?s dashboard defaults to **All processes**, including background processes, without a BlueStacks image filter. Rows show PID, application/process name, private resident RAM, commit, CPU, and main-window responsiveness. Memory is per process, not the total of a browser or application's child processes. Unavailable counters use a dash; processes with no main window are labeled accordingly. The summary explicitly reports system-wide RAM.
+Roost?s dashboard defaults to **All processes**, including background processes, without a BlueStacks image filter. Rows show PID, application/process name, private resident RAM, commit, CPU, and main-window responsiveness. Memory is per process, not the total of a browser or application's child processes. Unavailable counters use a dash; processes with no main window are labeled accordingly. The summary explicitly reports system-wide RAM.
 
 Use the scope selector for **Assigned applications** (all currently assigned native applications, including popouts) or **Selected processes**. Check **Watch** in All processes to build the selected list. The text field searches application titles, executable names, and PIDs. Multiple assigned applications sharing one process are combined into one process row. Assigning/releasing applications updates the assigned filter on the next sample. Process choices last for the lifetime of that dashboard and use PID plus creation time. Pause retains samples, selections, and filters; filtering also works while paused.
 
-The native DLL adds `omni_poll_all` as an additive API; existing image-scoped monitoring, the standalone CLI, and control-policy validation remain unchanged. Samples are gathered off the UI thread. Native and WPF checks verify all-process discovery with an unrelated image configuration, application filtering, release filtering, explicit process selection, and text filtering.
+The native DLL adds `roost_poll_all` as an additive API; existing image-scoped monitoring, the standalone CLI, and control-policy validation remain unchanged. Samples are gathered off the UI thread. Native and WPF checks verify all-process discovery with an unrelated image configuration, application filtering, release filtering, explicit process selection, and text filtering.
 
 ## Expanded PiP stability (Prototype 0.11.1)
 
@@ -67,15 +71,15 @@ The top toolbar is replaced by File, Layout, and View menus. The active profile 
 - **Layout > Panels**: Configure the selected panel?s columns/rows, add a panel, or remove the selected panel. Right-click a panel heading to configure or remove that panel.
 - **Layout > Presets**: Screenshot layout or 2?6 + 1?4. Return all to grid and Release all are also under Layout.
 - **View > Diagnostics**: Instance health and Window / focus reports.
-- **View > Tools**: Toggle the Omni and Git Bash defaults, load optional tools, and start/pause Omni watch.
+- **View > Tools**: Toggle the Roost and Git Bash defaults, load optional tools, and start/pause Roost watch.
 
-Tools 02 now displays a native-backed Omni dashboard with instance name, private resident RAM, commit, CPU, and responsiveness. Select an instance for details. Samples update each second without a command window. Pause retains the last sample; resume keeps the same dashboard. Expand/Return preserves it, and opting out disposes its native monitor. Missing counters display a dash. The standalone CLI remains available separately.
+Tools 02 now displays a native-backed Roost dashboard with instance name, private resident RAM, commit, CPU, and responsiveness. Select an instance for details. Samples update each second without a command window. Pause retains the last sample; resume keeps the same dashboard. Expand/Return preserves it, and opting out disposes its native monitor. Missing counters display a dash. The standalone CLI remains available separately.
 
 Earlier prototype notes below describe historical toolbar and terminal behavior superseded by these menus and dashboard.
 
-## Omni native backend
+## Roost native backend
 
-[Omni — Organized Machine Negotiated Instance](Omni/README.md) is the native C backend for process discovery, memory telemetry, lifecycle events, pressure-aware launch admission, and identity-checked graceful close. WorkspaceHost uses its C# SafeHandle adapter for the read-only health view and, from 0.10, automatically docks the native watch monitor in Tools 02. Window/focus management remains in the existing host code. See the Omni README for API contracts and counter interpretation.
+[Roost — Organized Machine Negotiated Instance](Roost/README.md) is the native C backend for process discovery, memory telemetry, lifecycle events, pressure-aware launch admission, and identity-checked graceful close. WorkspaceHost uses its C# SafeHandle adapter for the read-only health view and, from 0.10, automatically docks the native watch monitor in Tools 02. Window/focus management remains in the existing host code. See the Roost README for API contracts and counter interpretation.
 
 ## Selected diagnostics and health (Prototype 0.9)
 
@@ -88,11 +92,11 @@ Choose a report in the main toolbar's **Diagnostics** selector, then click **Vie
 
 In the health window, choose **All instances** or one instance in **Diagnostics for**. Selecting a table row shows its detailed identity, counters, availability flags, image path, and errors. **Copy health report** copies the current scope and matching recent events. Selection is preserved across updates by PID plus creation time, so a reused PID is treated as a new process. Missing counters display a dash; they are not treated as zero. Event history is limited to the most recent 200 observations. The health view stops its polling and releases its native context when closed.
 
-**Start Omni watch** starts or resumes `omni-monitor.exe --watch` in Tools 02. Output from the real native process is captured into a docked, scrollable view; no terminal window needs to be dragged into place. The same button changes to **Stop Omni watch** and sends that monitor a named stop event. Stopping retains the last output for inspection. Expanding/returning the tile preserves the running process. Closing the host stops its own monitor. If the monitor cannot stop within the shutdown timeout, only that exact launched process is terminated; emulator processes and separately started monitors are never targeted. The health view and watch monitor are independent: stopping the watch does not close an open health view.
+**Start Roost watch** starts or resumes `roost-monitor.exe --watch` in Tools 02. Output from the real native process is captured into a docked, scrollable view; no terminal window needs to be dragged into place. The same button changes to **Stop Roost watch** and sends that monitor a named stop event. Stopping retains the last output for inspection. Expanding/returning the tile preserves the running process. Closing the host stops its own monitor. If the monitor cannot stop within the shutdown timeout, only that exact launched process is terminated; emulator processes and separately started monitors are never targeted. The health view and watch monitor are independent: stopping the watch does not close an open health view.
 
 The output view retains at most 500 lines, batches UI updates, and follows the tail only when already scrolled to the bottom. **⋯ → Release** on this built-in tile stops the owned monitor and clears the tile. It does not stop a monitor you started separately in Git Bash. The monitor does not run shell commands or control BlueStacks instances.
 
-`launch-workspace.cmd` now performs an incremental native build with `Omni\build.cmd --build-only`, then builds the desktop app and copies `omni.dll` and `omni-monitor.exe` beside it. Normal launches do not run the native regression fixtures. Close older host/monitor processes before rebuilding changed native binaries. A direct desktop-app build can still run without the native files, but the selected health view reports that Omni is unavailable until the native backend is built.
+`launch-workspace.cmd` now performs an incremental native build with `Roost\build.cmd --build-only`, then builds the desktop app and copies `roost.dll` and `roost-monitor.exe` beside it. Normal launches do not run the native regression fixtures. Close older host/monitor processes before rebuilding changed native binaries. A direct desktop-app build can still run without the native files, but the selected health view reports that Roost is unavailable until the native backend is built.
 
 ## Run
 
@@ -113,7 +117,7 @@ After building, the executable is `WorkspaceHost\bin\Release\net8.0-windows\Work
 2. Open the host and click **Refresh windows**. Filter by title or process. BlueStacks players appear first.
 3. Choose **Screenshot layout** (2 columns × 3 rows plus 1 column × 3 rows), or **2×6 + 1×4**. Dimensions always mean columns × rows.
 4. Drag a window from the list into an empty cell. Alternatively, select a window and open the tile's **⋯** menu, then choose **Assign selected window**. For an occupied cell, drop onto its header or use that menu. Its previous window returns to the desktop.
-5. Use the panel selector, Columns, Rows, and **Apply grid** to customize. Add up to six panels. Drag vertical dividers to adjust panel widths.
+5. Use the panel selector, Columns, Rows, and **Apply grid** to customize. Add up to six panels. In **Configure**, choose **Pane (row, column)** and **Enable tabs in selected pane** independently for each pane. A tabbed pane can sit beside a plain pane; **Enable resize dividers** keeps draggable row and column boundaries in either layout. Each pane supports five tabs. Disabling tabs retains its selection and hidden tabs; re-enabling restores its tab strip. Profiles retain these per-pane settings and divider proportions. `--split-pane-self-test` covers the Configure/Apply flow, mixed layouts, divider drags, profile restore, legacy import, and removal of neighboring panes.
 6. Name the profile and **Save profile**. JSON includes grids, panel width proportions, and assignments by process name and exact window title. Default folder: `%LOCALAPPDATA%\Stallworth\WorkspaceHost\Profiles`.
 7. Later, **Open profile**, then **Restore assignments**. Only unique matches among running, unassigned app windows attach. Missing or ambiguous matches stay empty for manual assignment. Enabled optional tools may be started by the host; ordinary saved app assignments do not launch their apps.
 
@@ -129,16 +133,16 @@ Saving a profile records timer settings and its current running deadline or paus
 
 ## Optional Tools defaults (Prototype 0.10)
 
-- **02 · Omni** automatically runs and docks the native Omni watch monitor in Tools tile 02.
-- **Git Bash** automatically docks in Omni's **Terminal** tab when Omni is available. Otherwise it fills Tools tile 03.
+- **02 · Roost** automatically runs and docks the native Roost watch monitor in Tools tile 02.
+- **Git Bash** fills Tools tile 03 when Roost is absent. When Roost is present, automatic Git Bash loading is skipped; Terminal stays empty until an application is dropped into it.
 
 Both options are enabled by default, including when loading an older profile that has no optional-tool settings. Uncheck either option to disable it. Save the profile to retain those choices. Tools tile 01 remains available for any app, such as Picture-in-Picture. Optional defaults require a panel named Tools with the relevant tile; they do not add rows or change your layout.
 
-The Terminal tab shares Omni's panel with Processes and Network / ads. Switching tabs preserves the shell session. An existing automatic Git Bash tile assignment moves into Terminal, freeing its old tile; manual tile assignments stay in place. **Release** in Terminal returns the shell to the desktop and pauses automatic redocking. **Open Git Bash** or **Load optional tools** docks it again. Disabling Git Bash, releasing Omni, releasing all apps, or closing Perch returns the shell without terminating it. Pausing Omni's process sampling leaves the shell usable. If multiple unassigned Git Bash windows exist, leave one available and retry Open Git Bash, or assign one manually to a tile.
+Roost's tabs are Processes, Network / ads, Authenticator, and Terminal. Authenticator is accessed within Roost rather than through a separate menu entry. Terminal starts empty with **Drop a running application here**. Drag an application from Available Applications into it; no shell is launched automatically. Switching tabs and Expand/Return preserve the running application. **Release** returns it to the desktop and restores the empty drop target. Releasing Roost, releasing all apps, or closing Perch also returns the application without terminating it. Pausing process sampling and changing Git Bash defaults leave a manually dropped application in place.
 
-Omni owns one dedicated watch process and a WPF output view. It does not adopt or terminate monitors already running in another terminal. Git Bash continues to reuse a unique matching running window, or opens Git Bash and waits up to ten seconds for its window. It is identified by its Git-installed mintty executable or an explicit Git Bash terminal title, so unrelated terminals are not automatically selected. If multiple matching windows exist, assign one manually. Git Bash launch searches standard Git installations and Git directories on PATH; for other installations, open it manually and assign its window.
+Roost owns one dedicated watch process and a WPF output view. It does not adopt or terminate monitors already running in another terminal. Git Bash continues to reuse a unique matching running window, or opens Git Bash and waits up to ten seconds for its window. It is identified by its Git-installed mintty executable or an explicit Git Bash terminal title, so unrelated terminals are not automatically selected. If multiple matching windows exist, assign one manually. Git Bash launch searches standard Git installations and Git directories on PATH; for other installations, open it manually and assign its window.
 
-Older automatic Task Manager assignments are removed when a profile is read, allowing Omni to take the default slot. Task Manager remains available for manual assignment. Explicit manual assignments, including saved ones, take priority. If Tools 02 has a saved manual app (including an old Git Bash monitor), Release it and click **Load optional tools** to dock Omni. Unchecking Omni removes its view and stops only its owned monitor; unchecking Git Bash returns its automatically assigned window to the desktop without closing the shell. Neither checkbox removes unrelated manual assignments. **Release all** pauses loading so tools remain released. **Load optional tools**, **Restore assignments**, checkbox changes, or a layout change can resume loading. **Stop Omni watch** retains output and pauses automatic restarting until an explicit resume or layout change.
+Older automatic Task Manager assignments are removed when a profile is read, allowing Roost to take the default slot. Task Manager remains available for manual assignment. Explicit manual assignments, including saved ones, take priority. If Tools 02 has a saved manual app (including an old Git Bash monitor), Release it and click **Load optional tools** to dock Roost. Unchecking Roost removes its view and stops only its owned monitor; unchecking Git Bash returns its automatically assigned window to the desktop without closing the shell. Neither checkbox removes unrelated manual assignments. **Release all** pauses loading so tools remain released. **Load optional tools**, **Restore assignments**, checkbox changes, or a layout change can resume loading. **Stop Roost watch** retains output and pauses automatic restarting until an explicit resume or layout change.
 
 Optional-tool tests verify slot mappings, saved switches/tags, legacy migration, manual-assignment preservation, release behavior, native output capture, monitor PID preservation across Expand/Return, stop/restart without duplicates, and graceful monitor exit. Their monitor uses an empty process filter; they do not launch real Task Manager or Git Bash.
 
@@ -227,15 +231,15 @@ Each browser uses WebView2CompositionControl so browser content participates in 
 
 Profiles save each browser's current URL and zoom. Browser tiles cannot overlap app assignments or timers. Resizing a grid preserves surviving browser controls; removing a browser tile, closing its panel, Release all, or closing Perch disposes the view. Release all retains saved settings for Restore assignments. Replacing it with a native app clears its browser setting. A missing WebView2 Runtime shows a retryable message. See README for runtime and browser test instructions.
 
-## Explicit Omni and Git Bash launch actions
+## Explicit Roost and Git Bash launch actions
 
-**View > Tools > Omni dashboard / Git Bash** uses the same empty-tile selection as the browser: selected panel first, other panels next, then a new panel. Empty tile menus can launch either tool at a particular location. Occupied tiles and saved content are preserved by menu-level placement. Existing browser and timer tiles remain available as before.
+**View > Tools > Roost dashboard / Git Bash** uses the same empty-tile selection as the browser: selected panel first, other panels next, then a new panel. Empty tile menus can launch either tool at a particular location. Occupied tiles and saved content are preserved by menu-level placement. Existing browser and timer tiles remain available as before.
 
-Explicit tool assignments save an `ExplicitTool` flag alongside their tool identity and slot. They are independent of legacy optional-tool enable flags and are not migrated into Omni's Terminal tab. Older profiles omit the flag and retain their existing behavior. **Tools panel defaults** contains the older automatic Tools 02/03 options. Start Omni watch resumes existing dashboards or creates a dashboard in an available tile, with no named-panel requirement.
+Explicit tool assignments save an `ExplicitTool` flag alongside their tool identity and slot. They are independent of legacy optional-tool enable flags and remain in their own tiles unless moved manually. Older profiles omit the flag and retain their existing behavior. **Tools panel defaults** contains the older automatic Tools 02/03 options. Start Roost watch resumes existing dashboards or creates a dashboard in an available tile, with no named-panel requirement.
 
-Explicit Git Bash launches are serialized, reserve their target tile, and select only new Git Bash windows observed after launching. Existing shells are left alone. Cancellation, layout replacement, and replacement assignments invalidate a pending request. Failed or timed-out requests free the tile; any shell that did start remains on the desktop. Release returns an attached shell without terminating it. Saved explicit Omni can restart with legacy defaults off; saved explicit Git Bash can restore a matching unhosted shell or launch a new one if none matches.
+Explicit Git Bash launches are serialized, reserve their target tile, and select only new Git Bash windows observed after launching. Existing shells are left alone. Cancellation, layout replacement, and replacement assignments invalidate a pending request. Failed or timed-out requests free the tile; any shell that did start remains on the desktop. Release returns an attached shell without terminating it. Saved explicit Roost can restart with legacy defaults off; saved explicit Git Bash can restore a matching unhosted shell or launch a new one if none matches.
 
-The fixture suite covers arbitrary-panel launch placement, explicit-tool profile round trips, independence from default checkboxes, expand/release preservation, Omni restore, and pending-launch cancellation, replacement, failure and timeout. The launch fixture injects window discovery and startup, so it does not launch or adopt live user shells.
+The fixture suite covers arbitrary-panel launch placement, explicit-tool profile round trips, independence from default checkboxes, expand/release preservation, Roost restore, and pending-launch cancellation, replacement, failure and timeout. The launch fixture injects window discovery and startup, so it does not launch or adopt live user shells.
 
 ## PiP aspect fitting and resize settling
 

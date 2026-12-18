@@ -39,9 +39,9 @@ public partial class MainWindow
         var originalOwner = Native.GetStyle(fixture.Handle, -8);
         try
         {
-            AddOmniTool(this, new RoutedEventArgs());
-            var omni = cells.Single(c => c.OmniView != null);
-            var dashboard = omni.OmniView;
+            AddRoostTool(this, new RoutedEventArgs());
+            var roost = cells.Single(c => c.RoostView != null);
+            var dashboard = roost.RoostView;
             var git = EmptyToolCell();
             bool launched = false;
             int scans = 0;
@@ -57,13 +57,13 @@ public partial class MainWindow
                 profile.Panels.Count != 1 || profile.Panels[0].Name == "Tools")
                 throw new Exception("Explicit tools did not launch into an arbitrary panel without adopting an existing shell.");
             var lease = git.Surface.Lease;
-            DefaultOmni.IsChecked = false;
+            DefaultRoost.IsChecked = false;
             DefaultGitBash.IsChecked = false;
-            if (omni.OmniView != dashboard || git.Surface.Lease != lease)
+            if (roost.RoostView != dashboard || git.Surface.Lease != lease)
                 throw new Exception("Legacy defaults disabled explicitly launched tools.");
             Profiles.Save(savedPath, profile);
             var saved = Profiles.Load(savedPath);
-            if (!saved.Panels[0].Assignments[omni.Index].ExplicitTool || !saved.Panels[0].Assignments[git.Index].ExplicitTool)
+            if (!saved.Panels[0].Assignments[roost.Index].ExplicitTool || !saved.Panels[0].Assignments[git.Index].ExplicitTool)
                 throw new Exception("Explicit tool placement did not round trip.");
             TogglePlayer(git); ReturnPlayer(git);
             if (git.Surface.Lease != lease) throw new Exception("Expanding Git Bash replaced the shell.");
@@ -72,10 +72,10 @@ public partial class MainWindow
             if (!Native.IsWindow(fixture.Handle) || Native.GetStyle(fixture.Handle, -8) != originalOwner || !releasedBounds.Equals(originalBounds))
                 throw new Exception("Releasing Git Bash did not preserve and restore its desktop window.");
             git.Panel.Assignments.Remove(git.Index); // Do not launch a real shell from a fixture restore.
-            Release(omni, false);
+            Release(roost, false);
             Complete(RestoreAssignmentsAsync());
-            if (omni.OmniView == null || !omni.Panel.Assignments[omni.Index].ExplicitTool)
-                throw new Exception("An explicit Omni could not restore with legacy defaults off.");
+            if (roost.RoostView == null || !roost.Panel.Assignments[roost.Index].ExplicitTool)
+                throw new Exception("An explicit Roost could not restore with legacy defaults off.");
 
             Complete(LaunchGitBashAsync(git, () => new() { existing }, () => Release(git, true)));
             if (IsOccupied(git)) throw new Exception("Cancelled launch reclaimed its tile.");

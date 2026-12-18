@@ -7,29 +7,29 @@ public enum DefaultToolKind
 {
     TaskManager = 0, // Retained for reading older profiles.
     GitBash = 1,
-    Omni = 2
+    Roost = 2
 }
 
 internal static class DefaultTools
 {
-    public static readonly DefaultToolKind[] AutomaticKinds = { DefaultToolKind.Omni, DefaultToolKind.GitBash };
+    public static readonly DefaultToolKind[] AutomaticKinds = { DefaultToolKind.Roost, DefaultToolKind.GitBash };
 
     public static int Slot(DefaultToolKind tool) => tool == DefaultToolKind.GitBash ? 2 : 1;
 
     public static string Name(DefaultToolKind tool) => tool switch
     {
-        DefaultToolKind.Omni => "Omni",
+        DefaultToolKind.Roost => "Roost",
         DefaultToolKind.TaskManager => "Task Manager",
         _ => "Git Bash"
     };
 
     public static bool Enabled(Profile profile, DefaultToolKind tool) =>
-        tool == DefaultToolKind.Omni ? profile.UseOmni : tool == DefaultToolKind.GitBash && profile.UseGitBash;
+        tool == DefaultToolKind.Roost ? profile.UseRoost : tool == DefaultToolKind.GitBash && profile.UseGitBash;
 
     public static bool Matches(DefaultToolKind tool, WindowInfo window)
     {
-        if (tool == DefaultToolKind.Omni)
-            return window.ProcessName.Equals("omni-monitor", StringComparison.OrdinalIgnoreCase);
+        if (tool == DefaultToolKind.Roost)
+            return window.ProcessName.Equals("roost-monitor", StringComparison.OrdinalIgnoreCase);
         if (tool == DefaultToolKind.TaskManager)
             return window.ProcessName.Equals("Taskmgr", StringComparison.OrdinalIgnoreCase);
 
@@ -59,8 +59,8 @@ internal static class DefaultTools
 
     public static void Launch(DefaultToolKind tool)
     {
-        if (tool == DefaultToolKind.Omni)
-            throw new InvalidOperationException("Omni is started by the host's docked monitor controller.");
+        if (tool == DefaultToolKind.Roost)
+            throw new InvalidOperationException("Roost is started by the host's docked monitor controller.");
         string? executable;
         if (tool == DefaultToolKind.TaskManager)
         {

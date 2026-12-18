@@ -70,9 +70,19 @@ internal sealed class WindowSurface : HwndHost
         PlacementError = null;
     }
 
-    public void Expand(nint owner) => Lease?.Expand(owner, container);
+    public void Expand(nint owner)
+    {
+        Lease?.Expand(owner, container);
+        // Native transitions may show the window even when a tab keeps this
+        // surface hidden, without triggering another IsVisibleChanged event.
+        Lease?.SetDockVisible(IsVisible);
+    }
 
-    public void ReturnToGrid() => Lease?.ReturnToGrid(container);
+    public void ReturnToGrid()
+    {
+        Lease?.ReturnToGrid(container);
+        Lease?.SetDockVisible(IsVisible);
+    }
 
     public void RefreshAttachedWindow()
     {

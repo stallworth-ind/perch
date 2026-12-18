@@ -30,7 +30,7 @@ internal sealed class NetworkDiagnosticsView : DockPanel
 
     internal NetworkDiagnosticsView()
     {
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/WorkspaceHost;component/OmniTheme.xaml", UriKind.Relative) });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/WorkspaceHost;component/RoostTheme.xaml", UriKind.Relative) });
         LastChildFill = true;
         Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 23, 34));
         status.Foreground = System.Windows.Media.Brushes.LightSteelBlue;
@@ -141,7 +141,7 @@ internal sealed class NetworkDiagnosticsView : DockPanel
 
     private void Export()
     {
-        var dialog = new SaveFileDialog { Filter = "CSV files|*.csv", FileName = $"omni-network-{DateTime.Now:yyyyMMdd-HHmmss}.csv" };
+        var dialog = new SaveFileDialog { Filter = "CSV files|*.csv", FileName = $"roost-network-{DateTime.Now:yyyyMMdd-HHmmss}.csv" };
         if (dialog.ShowDialog() != true) return;
         try
         {

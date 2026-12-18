@@ -17,18 +17,18 @@ internal static class SelfTest
         {
             VerifyTeamTimer();
             BrowserSelfTest.VerifyModel();
-            using (var watch = new OmniWatchController())
+            using (var watch = new RoostWatchController())
             {
-                string monitor = Path.Combine(AppContext.BaseDirectory, "omni-monitor.exe");
-                watch.Start(monitor, hidden: true, image: "omni-self-test-no-such-process.exe");
-                int pid = watch.ProcessId ?? throw new Exception("Omni watch did not start.");
+                string monitor = Path.Combine(AppContext.BaseDirectory, "roost-monitor.exe");
+                watch.Start(monitor, hidden: true, image: "roost-self-test-no-such-process.exe");
+                int pid = watch.ProcessId ?? throw new Exception("Roost watch did not start.");
                 using var monitored = Process.GetProcessById(pid);
                 _ = monitored.Handle;
-                watch.Start(monitor, hidden: true, image: "omni-self-test-no-such-process.exe");
+                watch.Start(monitor, hidden: true, image: "roost-self-test-no-such-process.exe");
                 Require(watch.ProcessId == pid, "Watch toggle must not start duplicate monitors");
                 watch.StopAsync().GetAwaiter().GetResult();
                 Require(!watch.IsRunning && monitored.WaitForExit(3000) && monitored.ExitCode == 0, "Graceful watch toggle stop");
-                watch.Start(monitor, hidden: true, image: "omni-self-test-no-such-process.exe");
+                watch.Start(monitor, hidden: true, image: "roost-self-test-no-such-process.exe");
                 using var restarted = Process.GetProcessById(watch.ProcessId!.Value);
                 _ = restarted.Handle;
                 watch.Dispose();
@@ -53,8 +53,8 @@ internal static class SelfTest
             Profiles.Save(path, p);
             var loaded = Profiles.Load(path);
             Require(loaded.Panels.Count == 2 && loaded.Panels[0].Assignments[0].Title == "Fixture", "Profile round trip");
-            Require(loaded.UseOmni && loaded.UseGitBash, "Optional tools enabled by default");
-            p.UseOmni = false;
+            Require(loaded.UseRoost && loaded.UseGitBash, "Optional tools enabled by default");
+            p.UseRoost = false;
             p.UseGitBash = false;
             p.Panels[1].Assignments[2] = new()
             {
@@ -64,27 +64,31 @@ internal static class SelfTest
             };
             Profiles.Save(path, p);
             var optionalProfile = Profiles.Load(path);
-            Require(!optionalProfile.UseOmni && !optionalProfile.UseGitBash &&
+            Require(!optionalProfile.UseRoost && !optionalProfile.UseGitBash &&
                 optionalProfile.Panels[1].Assignments[2].DefaultTool == DefaultToolKind.GitBash, "Optional tool settings and tags round trip");
             File.WriteAllText(path, "{\"Name\":\"Legacy profile\"}");
-            Require(Profiles.Load(path).UseOmni && Profiles.Load(path).UseGitBash, "Legacy profile defaults");
+            Require(Profiles.Load(path).UseRoost && Profiles.Load(path).UseGitBash, "Legacy profile defaults");
             var migration = Profile.Classic();
             migration.UseTaskManager = true;
             migration.Panels[1].Assignments[1] = new Assignment { ProcessName = "Taskmgr", Title = "Task Manager", DefaultTool = DefaultToolKind.TaskManager };
             Profiles.Save(path, migration);
             var migrated = Profiles.Load(path);
-            Require(migrated.UseOmni && !migrated.Panels[1].Assignments.ContainsKey(1), "Legacy automatic Task Manager slot migrates to Omni");
+            Require(migrated.UseRoost && !migrated.Panels[1].Assignments.ContainsKey(1), "Legacy automatic Task Manager slot migrates to Roost");
             migration.Panels[1].Assignments[1].DefaultTool = null;
             Profiles.Save(path, migration);
             Require(Profiles.Load(path).Panels[1].Assignments.ContainsKey(1), "Manual Tools 02 assignment survives profile migration");
-            Require(DefaultTools.Slot(DefaultToolKind.Omni) == 1 && DefaultTools.Slot(DefaultToolKind.GitBash) == 2, "Default tool slots");
-            Require(DefaultTools.Matches(DefaultToolKind.Omni, new(0, "Omni monitor", "omni-monitor")), "Omni process matching");
+            Require(DefaultTools.Slot(DefaultToolKind.Roost) == 1 && DefaultTools.Slot(DefaultToolKind.GitBash) == 2, "Default tool slots");
+            Require(DefaultTools.Matches(DefaultToolKind.Roost, new(0, "Roost monitor", "roost-monitor")), "Roost process matching");
             Require(DefaultTools.Matches(DefaultToolKind.GitBash, new(0, "Git Bash", "mintty")), "Git Bash matching");
             Require(!DefaultTools.Matches(DefaultToolKind.GitBash, new(0, "Other terminal", "mintty")), "Unidentified mintty is not mistaken for Git Bash");
             Require(new WindowInfo(0, "Borderlands 2", "borderlands2").IsBorderlands2 &&
                 !new WindowInfo(0, "Borderlands 2", "fixture").IsBorderlands2,
                 "Borderlands compatibility uses process identity rather than a title match");
             Require(new WindowInfo(0, "Picture-in-Picture", "firefox").IsPictureInPicture, "Firefox PiP detection");
+            Require(new WindowInfo(0, "Editor", "code").IsVisualStudioCode &&
+                new WindowInfo(0, "Editor", "Code - Insiders").IsVisualStudioCode &&
+                !new WindowInfo(0, "Visual Studio Code", "fixture").IsVisualStudioCode,
+                "VS Code compatibility uses process identity");
             Require(new WindowInfo(0, "Picture in Picture", "chrome").IsPictureInPicture, "Chromium PiP detection");
             Require(!new WindowInfo(0, "Picture-in-Picture", "fixture").IsPictureInPicture &&
                 !new WindowInfo(0, "Normal browser window", "firefox").IsPictureInPicture, "PiP policy is limited to browser PiP windows");
@@ -185,6 +189,7 @@ internal static class SelfTest
             using (var stream = File.Create(Path.Combine(Path.GetTempPath(), "stallworth-workspace-preview.png")))
                 png.Save(stream);
             ui.RunLayoutEditingSmokeTest();
+            ui.RunProfileShortcutSmokeTest();
             ui.RunToolLaunchSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunCalculatorSmokeTest();
             ui.RunDividerSmokeTest(new(foreign, "Divider fixture", "WorkspaceHost"));
@@ -193,13 +198,14 @@ internal static class SelfTest
             ui.RunPictureInPictureResizeSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunPanelResizeSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.RunOptionalToolsSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
-            ui.RunOmniDockSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
-            ui.RunOmniTerminalSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
+            ui.RunRoostDockSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
+            ui.RunRoostTerminalSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             Require(Native.SendMessageTimeout(foreign, 0x8003, 1, 0, 2, 1000, out _) != 0,
                 "Enable foreign-window placement rewrite fixture");
             try
             {
                 ui.RunNativeDockSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
+                ui.RunNativeDockSmokeTest(new(foreign, "VS Code fixture", "WorkspaceHost"), "Code");
 
             }
             finally
@@ -211,7 +217,7 @@ internal static class SelfTest
             ui.RunSmokeTest(new(foreign, "Workspace test fixture", "WorkspaceHost"));
             ui.Close();
             ui = null;
-            File.WriteAllText(log, (gameForegroundVerified ? "Foreground activation verified. " : "SKIP: foreground assertions; Windows denied background test process activation. ") + "PASS: opt-in panel tabs, five-tab limit, add/close controls, native retention, Expand/Return, tab profile round trip and grid restoration; opt-in row/column dividers, native lease retention, Expand/Return, equal-cell reset and profile proportions; calculator arithmetic, invalid input, keypad, Expand/Return, profile restoration, overlap validation and release; PiP aspect containment, resize debounce, asynchronous browser-size acceptance, minimum-size clipping and stable idle placement; explicit Omni/Git Bash tool placement without Tools panel; independent defaults; fresh-shell discovery; expand/release; explicit profile round trip and Omni restore; cancellation, timeout and failed-launch cleanup; Borderlands 2 retains independent ownership and native thread keyboard activation across keyboard entry, idle ticks, expand and return; no idle focus stealing; released game activation is inert; emulator placement rewrite resistance and desktop restoration; empty startup and saved empty profiles; adding/closing panels preserves other anchors; final panel can close; free panel positioning and size round trip; legacy weighted layout import; all-process Omni dashboard sampling; assigned/selected/text filters; dynamic release filtering; default Tools 02 tag; expand/return preserves dashboard; pause retains sample; resume reuses dashboard; opt-out disposes dashboard; legacy automatic Task Manager migration preserves manual assignments; Git Bash slot/default unchanged; idle grid and expanded PiP ticks issue no redundant placement/frame messages; expanded PiP follows movement/resize and settles; monitor disposal; scoped health diagnostics; PID isolation; passive PiP policy; native hosting and independent panels; panel resizing retains leases/anchors/popouts/paused Omni and releases only removed slots; BlueStacks toolbar visible on expand and slim on return; same native player retained; positioning and restoration regressions. Tests use isolated fixtures and read-only process samples; they do not manipulate live games, browsers or tools.");
+            File.WriteAllText(log, (gameForegroundVerified ? "Foreground activation verified. " : "SKIP: foreground assertions; Windows denied background test process activation. ") + "PASS: opt-in panel tabs, five-tab limit, add/close controls, native retention, Expand/Return, tab profile round trip and grid restoration; opt-in row/column dividers, native lease retention, Expand/Return, equal-cell reset and profile proportions; calculator arithmetic, invalid input, keypad, Expand/Return, profile restoration, overlap validation and release; PiP aspect containment, resize debounce, asynchronous browser-size acceptance, minimum-size clipping and stable idle placement; explicit Roost/Git Bash tool placement without Tools panel; independent defaults; fresh-shell discovery; expand/release; explicit profile round trip and Roost restore; cancellation, timeout and failed-launch cleanup; Borderlands 2 retains independent ownership and native thread keyboard activation across keyboard entry, idle ticks, expand and return; no idle focus stealing; released game activation is inert; emulator placement rewrite resistance and desktop restoration; empty startup and saved empty profiles; adding/closing panels preserves other anchors; final panel can close; free panel positioning and size round trip; legacy weighted layout import; all-process Roost dashboard sampling; assigned/selected/text filters; dynamic release filtering; default Tools 02 tag; expand/return preserves dashboard; pause retains sample; resume reuses dashboard; opt-out disposes dashboard; legacy automatic Task Manager migration preserves manual assignments; Git Bash slot/default unchanged; idle grid and expanded PiP ticks issue no redundant placement/frame messages; expanded PiP follows movement/resize and settles; monitor disposal; scoped health diagnostics; PID isolation; passive PiP policy; native hosting and independent panels; panel resizing retains leases/anchors/popouts/paused Roost and releases only removed slots; BlueStacks toolbar visible on expand and slim on return; same native player retained; positioning and restoration regressions. Tests use isolated fixtures and read-only process samples; they do not manipulate live games, browsers or tools.");
             return 0;
         }
         catch (Exception ex)

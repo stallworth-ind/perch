@@ -1,9 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-call Omni\build.cmd --build-only
+call Roost\build.cmd --build-only
 if errorlevel 1 (
-  echo Omni build failed. See the errors above.
+  echo Roost build failed. See the errors above.
   pause
   exit /b 1
 )

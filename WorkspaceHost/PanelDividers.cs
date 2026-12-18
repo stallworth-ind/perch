@@ -16,15 +16,8 @@ public partial class MainWindow
             grid.ColumnDefinitions[i].Width = new GridLength(panel.EnableResizeDividers && panel.ColumnProportions.Count == panel.Columns ? panel.ColumnProportions[i] : 1, GridUnitType.Star);
         for (int i = 0; i < panel.Rows; i++)
             grid.RowDefinitions[i].Height = new GridLength(panel.EnableResizeDividers && panel.RowProportions.Count == panel.Rows ? panel.RowProportions[i] : 1, GridUnitType.Star);
-        foreach (var cell in cells.Where(c => c.Panel == panel))
-        {
-            var margin = new Thickness(1, 1, panel.EnableResizeDividers && cell.Index % panel.Columns < panel.Columns - 1 ? 7 : 1,
-                panel.EnableResizeDividers && cell.Index / panel.Columns < panel.Rows - 1 ? 7 : 1);
-            cell.Tile.Margin = margin;
-            if (expandedCells.TryGetValue(cell, out var expanded)) expanded.Placeholder.Margin = margin;
-        }
         ConfigurePanelTabs(panel);
-        if (!panel.EnableResizeDividers || panel.EnableTabs) return;
+        if (!panel.EnableResizeDividers) return;
         void Add(bool column, int index)
         {
             var divider = new Thumb

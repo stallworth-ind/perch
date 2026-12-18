@@ -1,6 +1,7 @@
 using Microsoft.Web.WebView2.Core;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -113,9 +114,39 @@ public partial class MainWindow
             await Task.Delay(100);
             if (cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
                 throw new Exception("Expanding recreated the browser session.");
-            ReturnPlayer(cell); UpdateLayout();
+            var popout = expandedCells[cell].Window;
+            popout.Close();
+            await BrowserSelfTest.WaitUntilAsync(() => Task.FromResult(!expandedCells.ContainsKey(cell)));
+            UpdateLayout();
+            if (popout.IsVisible || Window.GetWindow(cell.Tile) != this)
+                throw new Exception("Closing the browser panel did not return it to the grid.");
             if (cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
                 throw new Exception("Returning recreated the browser session.");
+            foreach (bool useButton in new[] { false, true })
+            {
+                TogglePlayer(cell); UpdateLayout();
+                popout = expandedCells[cell].Window;
+                popout.WindowState = WindowState.Maximized;
+                popout.UpdateLayout();
+                if (useButton)
+                {
+                    var toolbar = (DockPanel)popout.Content;
+                    var returnButton = toolbar.Children.OfType<Button>().Single();
+                    returnButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                else
+                {
+                    // Exercise the native caption X / Alt+F4 path, not just Close().
+                    var handle = new System.Windows.Interop.WindowInteropHelper(popout).Handle;
+                    if (Native.SendMessageTimeout(handle, 0x0112, 0xF060, 0, 2, 1000, out _) == 0)
+                        throw new Exception("Browser caption close timed out.");
+                }
+                await BrowserSelfTest.WaitUntilAsync(() => Task.FromResult(!expandedCells.ContainsKey(cell)));
+                UpdateLayout();
+                if (popout.IsVisible || Window.GetWindow(cell.Tile) != this || view.IsDisposed ||
+                    cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
+                    throw new Exception("Maximized browser close/Return button lost the live session.");
+            }
             PanelChoice.SelectedIndex = 0;
             ColumnsChoice.SelectedItem = 1; RowsChoice.SelectedItem = 2;
             ApplyGrid(this, new RoutedEventArgs()); UpdateLayout();
@@ -157,6 +188,30 @@ public partial class MainWindow
             bitmap.Render(this);
             var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
             using (var stream = File.Create(Path.Combine(Path.GetTempPath(), "perch-browser-layout.png"))) png.Save(stream);
+            // A browser in one tabbed pane must survive switching tabs while
+            // a neighboring plain pane stays visible and the divider moves.
+            await core.ExecuteScriptAsync("window.sessionMarker=42");
+            RowsChoice.SelectedItem = 2; ApplyGrid(this, new RoutedEventArgs());
+            var neighbor = cells.Single(c => c.Index == cell.Panel.Panes[1].SelectedTab);
+            AddCalculator(neighbor); var neighborView = neighbor.CalculatorView;
+            cell.Panel.EnableResizeDividers = true;
+            SetPaneTabMode(cell.Panel, 0, true); ConfigureDividers(cell.Panel); UpdateLayout();
+            PaneTabStrip(cell.Panel, 0).Children.OfType<System.Windows.Controls.Button>().Single()
+                .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            cells.Single(c => c.Index == cell.Panel.Panes[0].SelectedTab).Header.ContextMenu!.IsOpen = false;
+            UpdateLayout();
+            if (cell.Tile.IsVisible || !neighbor.Tile.IsVisible || cell.BrowserView != view ||
+                await core.ExecuteScriptAsync("window.sessionMarker") != "42")
+                throw new Exception("Switching browser tabs changed its session or the plain neighbor.");
+            var browserTab = (System.Windows.Controls.Button)((System.Windows.Controls.StackPanel)PaneTabStrip(cell.Panel, 0).Children[0]).Children[0];
+            browserTab.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            ResizeDivider(cell.Panel, false, 0, 20); UpdateLayout();
+            if (!cell.Tile.IsVisible || neighbor.CalculatorView != neighborView ||
+                await core.ExecuteScriptAsync("window.sessionMarker") != "42")
+                throw new Exception("Returning to the browser tab or moving the mixed divider lost state.");
+            RowsChoice.SelectedItem = 1; ApplyGrid(this, new RoutedEventArgs()); UpdateLayout();
+            if (cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
+                throw new Exception("Removing the adjacent pane recreated the browser.");
             Release(cell, false);
             if (!view.IsDisposed || !cell.Panel.Browsers.ContainsKey(0)) throw new Exception("Release did not dispose the browser while retaining saved settings.");
             cell.Panel.Browsers[0].Url = "about:blank";
