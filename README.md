@@ -2,18 +2,23 @@
 
 Perch is a Windows desktop workspace that organizes running apps into a customizable grid, with expandable panels, saved layouts, and built-in process and network diagnostics.
 
-**Status: Demo 0.14.0. Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. These screenshots show a working prototype, not a finished product.
+**Status: Demo 0.14.0. Perch is not a beta release.** Layout behavior, native app hosting, setup, and built-in tools are still being developed and tested. The screenshots below include earlier prototype versions, identified by their captions. The demo remains a work in progress.
 
 ## Demo scope and project direction
 
 The demo showcases Perch with Roost embedded in the workspace. Roost brings together process and network diagnostics, a terminal, and Authenticator account codes with an encrypted vault. Roost is intended to become a separate project; it is currently hosted by Perch for the demo.
 
-Features are frozen for the demo.
+Features are frozen for the demo. Try the application with your own running windows and saved layouts; menus, tooltips, and layout details will continue to be refined.
 
 ## Demo 0.14.0
 
 - Updated the application title, demo label, and version metadata to Demo 0.14.0.
 - Restored the tile options ellipsis so the menu button displays correctly.
+- Renamed Omni to **Roost** and brought Authenticator into its dashboard, preserving existing profile identifiers and encrypted vault compatibility.
+- Made **Terminal** the last Roost tab, with an empty application drop target and no automatic Git Bash launch or docking. Users can attach their preferred running terminal.
+- Added independent tabbed and plain panes within the same split panel, preserving divider proportions, hosted applications, and saved pane selections.
+- Added profile Open/Save shortcuts in the main window and expanded panels, improved VS Code hosting, and kept PiP hidden when switching to music or movies during Expand/Return.
+- Established a Windows Jenkins build with native tests, desktop compilation, Authenticator library tests, and archived outputs. Desktop UI verification remains a separate interactive check.
 
 ## Prototype 0.13.1 verified fixes
 
@@ -113,6 +118,14 @@ Run `WorkspaceHost.exe --split-pane-self-test` to check the actual Configure/App
 
 ## Run
 
+### Run a demo build
+
+Extract the complete Windows build output and run `WorkspaceHost.exe` from its extracted folder. Keep the executable, DLLs, configuration files, and supporting folders together; copying only the EXE is not sufficient. The source launchers below rebuild the application and are not needed to run a prebuilt demo.
+
+The current build requires Windows 10 version 1809 or newer on x64, the .NET 8 Desktop Runtime, and the matching Microsoft Visual C++ runtime. The built-in browser also needs the Edge WebView2 Runtime. Source build tools are not required to run the prebuilt output.
+
+### Build and run from source
+
 On Windows x64, install Visual Studio 2022 Build Tools with **Desktop development with C++**, a Windows SDK, and **C++ CMake tools for Windows**, plus the .NET 8 or newer SDK.
 
 **Perch must be run as administrator.** Open PowerShell or Windows Terminal using **Run as administrator**, navigate to this directory, then run:
@@ -137,13 +150,13 @@ Perch accepts a browser's own minimum-size or asynchronous size adjustment inste
 
 ## Launch and dock tools
 
-Choose **View > Tools > Roost dashboard**, **Git Bash**, **Web browser**, **MyMovies**, **MyTunes**, or **Chat** to launch a tool into an empty tile in the selected panel. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose its launch/add action. No panel name or slot number is required.
+Choose **View > Tools > Roost dashboard**, **Git Bash**, **Web browser**, **Calculator**, or **Chat** to launch a tool into an empty tile in the selected panel. **View > Tools > Entertainment** contains **PIP**, **MyTunes**, and **MyMovies**; these open the shared Entertainment tile at the selected tab. Perch uses another empty tile or creates a panel when needed. For a specific location, open an empty tile's menu and choose its launch/add action. No panel name or slot number is required.
 
 Roost and Git Bash support the same **Expand/Return** flow as other tiles. Git Bash opens a new shell for an explicit launch; it does not take over an existing shell. **Release** returns that shell to the desktop without closing it. You can also drag a running Git Bash window from Available Applications into a tile. Releasing Roost closes its dashboard and stops its observer, leaving monitored applications alone.
 
 Save the profile to retain tool placements. After opening it, use **File > Profiles > Restore assignments**. Explicit Roost/Git Bash placements restore independently of the old Tools-panel default checkboxes. A missing saved shell can be launched again; an unambiguous matching running shell can be reattached. **View > Tools > Tools panel defaults** retains the older automatic Tools 02/03 behavior; automatic Git Bash loading is skipped while Roost is present, and explicit Git Bash tiles remain in place.
 
-## Roost Authenticator (native prototype)
+## Roost Authenticator
 
 Omni is now Roost. Its four tabs are **Processes**, **Network / ads**, **Authenticator**, and **Terminal**. Existing profiles retain the `UseOmni` JSON key and tool ID 2 for compatibility. Vaults stay at `%LOCALAPPDATA%\Stallworth\Authenticator\vault.dat`; the encrypted vault and `.perchotp` backup formats are unchanged.
 
@@ -212,25 +225,25 @@ The browser uses Microsoft WebView2 and requires Windows 10 version 1809 or newe
 
 ## MyMovies
 
-Choose **View > Tools > Entertainment** for one tile with **PIP**, **MyTunes**, and **MyMovies** tabs, in that order. Each tab retains its view while you switch. Open browser Picture-in-Picture first, then drag that window into the Entertainment tile or use its Assign action. Release returns PIP to the desktop and stops built-in media. Profiles save the selected tab and music/movie settings; Restore assignments can reconnect an available saved PIP window. Existing standalone media tiles remain supported. Use **tile menu > Add Entertainment** to place another shared tile.
+Choose **View > Tools > Entertainment > PIP** for one tile with **PIP**, **MyTunes**, and **MyMovies** tabs, in that order. Each tab retains its view while you switch. Open browser Picture-in-Picture first, then drag that window into the Entertainment tile or use its Assign action. Release returns PIP to the desktop and stops built-in media. Profiles save the selected tab and music/movie settings; Restore assignments can reconnect an available saved PIP window. Existing standalone media tiles remain supported. Use **tile menu > Add Entertainment** to place another shared tile.
 
 Run `WorkspaceHost.exe --entertainment-self-test` to check tab retention, native PIP visibility, Expand/Return, profile settings, restore, and release with an isolated fixture.
 
-Choose **View > Tools > MyMovies**, or **tile menu > Add MyMovies** on an empty tile. Click **Open…** to choose a local video; an explicitly opened file starts playing. Video stays inside the tile on a black background, with its aspect ratio preserved. There is no external player window to dock.
+Choose **View > Tools > Entertainment > MyMovies**, or use **tile menu > Add Entertainment** on an empty tile and select **MyMovies**. Click **Open…** to choose a local video; an explicitly opened file starts playing. Video stays inside the tile on a black background, with its aspect ratio preserved. There is no external player window to dock.
 
 Use **Play/Pause**, **Stop** (rewind), the seek bar, volume, and **Mute**. Clicking the video also toggles playback. **Expand/Return** keeps the same player and position without restarting playback. **Release** stops playback and removes the tile.
 
 Save your profile to retain the local file path, current position, volume, and mute setting. Opening/restoring the profile loads the movie paused at the saved position; it does not start playback automatically. Moving the file requires selecting it again through **Open…**.
 
-The chooser lists MP4, M4V, MOV, WMV, AVI, MKV, WebM, MPG, and MPEG files. Playback depends on the actual video/audio encoding and codecs available to Windows; a listed extension does not guarantee support. Missing, damaged, audio-only, and unsupported files show an error in the tile. This prototype uses WPF's [MediaPlayer and VideoDrawing](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/how-to-play-media-using-a-videodrawing). It does not bundle VLC or add subtitle/audio-track selection, disc playback, or streaming-service support. Browser PiP remains a separate option for online video.
+The chooser lists MP4, M4V, MOV, WMV, AVI, MKV, WebM, MPG, and MPEG files. Playback depends on the actual video/audio encoding and codecs available to Windows; a listed extension does not guarantee support. Missing, damaged, audio-only, and unsupported files show an error in the tile. The player uses WPF's [MediaPlayer and VideoDrawing](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/how-to-play-media-using-a-videodrawing). It does not bundle VLC or add subtitle/audio-track selection, disc playback, or streaming-service support. Browser PiP remains a separate option for online video.
 
 Run `WorkspaceHost.exe --movie-self-test` to check actual playback of a generated silent AVI, pause, seek, stop, saved-position restoration, Expand/Return, compact rendering, invalid-file handling, and disposal. Results go to `%TEMP%\perch-movie-self-test.txt`; preview images use synthetic media. The test does not access your movies or live player windows.
 
 ## MyTunes
 
-The directory field sits on the left, with **Search** alongside it. Search filters song names in the loaded folder and its subfolders, ignoring case. It updates the single-song dropdown without interrupting the current track; clear Search to restore the full list. Press **Enter** in the directory field to load a new folder.
+The directory field sits on the left, with the song search field labeled **Seek** alongside it. This field filters song names in the loaded folder and its subfolders, ignoring case. It updates the single-song dropdown without interrupting the current track; clear the field to restore the full list. Press **Enter** in the directory field to load a new folder.
 
-Choose **View > Tools > MyTunes** or **tile menu > Add MyTunes**. Paste a local folder path and press **Enter** to scan it and its subfolders. Click the music-note button to open a track dropdown and select a song, or press Play to start the first track. The selector shows one song in the title area, keeping the dial and playback controls visible. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
+Choose **View > Tools > Entertainment > MyTunes**, or use **tile menu > Add Entertainment** and select **MyTunes**. Paste a local folder path and press **Enter** to scan it and its subfolders. Click the music-note button to open a track dropdown and select a song, or press Play to start the first track. The selector shows one song in the title area, keeping the dial and playback controls visible. The circular controller provides Play/Pause, Previous, Next, and Stop. Use the timeline to seek and the volume slider to adjust volume; the mouse wheel over the controller also changes volume.
 
 The player uses the timer's dark background and cyan ring. The selected song's local album artwork appears as an 18%-opacity watermark below the folder controls, behind the song selector, dial, and playback controls. It fills and crops to the playback area as the panel resizes, without changing control sizes. Artwork comes from Windows' music thumbnail, with `cover.jpg`, `folder.jpg`, `front.jpg`, `cover.png`, and `folder.png` beside the song as fallbacks. No online artwork lookup is performed; missing artwork leaves the dark background. Run `WorkspaceHost.exe --music-layout-test` for compact, wide, and expanded artwork-boundary checks and synthetic previews.
 
@@ -262,12 +275,13 @@ Use a game as the main panel, with supporting tools arranged around it. These ar
 | Build lab | A browser-based build calculator, map, or crafting reference |
 | Performance tuning | Roost process and network diagnostics |
 
-For future showcase screenshots, capture three layouts with one clear game focal point in each. Keep supporting panels large enough to read, hide Available Applications when it is not needed, and save each layout as a profile so the screenshots can be recreated. A short Expand/Return recording can demonstrate how a supporting app becomes the main view and returns to its tile. Label these as prototype demonstrations.
+The application itself is the demo: arrange your own running apps, try the built-in tools, and save a layout. Screenshots illustrate possible workspaces; a recorded walkthrough is not required. Older screenshots above retain their original version labels.
 
 ## Near-term development
 
-- **Jenkins integration:** add Perch to Jenkins over the next few days. This is planned work, not an existing CI integration. Start with a Windows agent configured for Visual Studio C++ Build Tools, the Windows SDK, CMake, .NET, and the WebView2 Runtime. Build Roost and WorkspaceHost, run the native checks and desktop fixture tests, and archive build outputs, test logs, and preview images. Desktop tests need an interactive Windows session; identify which checks can run unattended and report any skipped checks. Chat tests should use fixtures without provider keys or paid API calls.
-- Continue prototype testing of panel overlap, native hosting, resize/Expand/Return, and profile restoration before considering beta status.
+- **Desktop test support job:** add a downstream job after successful `perch-pipeline` builds. It should consume artifacts from the exact upstream build, run UI checks in a signed-in Windows desktop session, archive their logs, and report skipped checks. This job is planned; desktop UI checks are currently run manually. Chat tests should continue to use local fixtures without provider keys or paid API calls.
+- Refine compact tab menus, hover tooltips, panel labels, and layout details based on demo feedback.
+- Continue testing panel overlap, native hosting, resize/Expand/Return, and profile restoration before considering beta status.
 
 ### Future panel ideas
 
@@ -288,12 +302,29 @@ Perch organizes running Windows applications. Launch an application normally, as
 
 ## Build and validate
 
+### Jenkins
+
+The `perch-pipeline` Windows job is configured to check out `main` and record the resolved commit SHA in the build description. It builds and tests the native Roost backend, compiles WorkspaceHost in Release configuration, and runs the Authenticator library tests. It archives the desktop build output and native test logs. The job currently uses an inline Pipeline script maintained in the separate Pipelines repository; it does not use that repository's shared Python project workflow.
+
+Desktop UI fixtures are explicitly skipped by the project job because they require an interactive Windows session. Local builds and downloaded Jenkins artifacts have been manually verified with the main UI self-test and Authenticator UI checks. Release publishing and the downstream desktop test job are not configured by the current project job.
+
+### Local checks
+
+Run from the source directory:
+
 ```powershell
 .\Roost\build.cmd
 dotnet build .\WorkspaceHost\WorkspaceHost.csproj --configuration Release
+dotnet run --project .\Roost\Authenticator.Tests\Roost.Authenticator.Tests.csproj --configuration Release
 $test = Start-Process .\WorkspaceHost\bin\Release\net8.0-windows\WorkspaceHost.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
 $test.ExitCode
+Get-Content "$env:TEMP\stallworth-workspace-self-test.txt"
+$authTest = Start-Process .\WorkspaceHost\bin\Release\net8.0-windows\WorkspaceHost.exe -ArgumentList '--native-auth-self-test' -WindowStyle Hidden -Wait -PassThru
+$authTest.ExitCode
+Get-Content "$env:TEMP\perch-native-auth-self-test.txt"
 ```
+
+For Jenkins artifacts, run `WorkspaceHost.exe --self-test` and `WorkspaceHost.exe --native-auth-self-test` from the extracted application folder in a signed-in Windows desktop session. Inspect both exit codes and the logs above; foreground-focus assertions may be skipped when Windows denies activation.
 
 The native and desktop fixture tests do not control your live apps or games. Additional read-only checks are available with `--network-self-test`, `--health-self-test`, and `--dashboard-layout-test`; see [Roost documentation](Roost/README.md).
 
