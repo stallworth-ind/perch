@@ -79,6 +79,52 @@ internal static class BrowserSelfTest
 
 public partial class MainWindow
 {
+    static T FindVisual<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match) return match;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            try { return FindVisual<T>(VisualTreeHelper.GetChild(root, i)); }
+            catch (InvalidOperationException) { }
+        }
+        throw new InvalidOperationException($"No {typeof(T).Name} in the visual tree.");
+    }
+
+    static void AssertBrowserHost(BrowserTileView view, Window expectedWindow)
+    {
+        // Inspect the native controller as well as WPF's visual parent. A live
+        // page can render while still routing focus/popups to the old HWND.
+        var web = FindVisual<Microsoft.Web.WebView2.Wpf.WebView2CompositionControl>(view);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        var webBase = web.GetType().GetField("m_webview2Base", flags)!.GetValue(web)!;
+        var controller = (CoreWebView2Controller)webBase.GetType().GetProperty("CoreWebView2Controller", flags)!.GetValue(webBase)!;
+        var expected = new System.Windows.Interop.WindowInteropHelper(expectedWindow).Handle;
+        if (controller.ParentWindow != expected)
+            throw new Exception($"Browser native host was not updated on its first transition: expected={expected:X}, actual={controller.ParentWindow:X}");
+        var root = (UIElement)PresentationSource.FromVisual(web).RootVisual;
+        var origin = web.TranslatePoint(new Point(), root);
+        var dpi = VisualTreeHelper.GetDpi(web);
+        var bounds = controller.Bounds;
+        if (Math.Abs(bounds.X - origin.X * dpi.DpiScaleX) > 1 || Math.Abs(bounds.Y - origin.Y * dpi.DpiScaleY) > 1 ||
+            Math.Abs(bounds.Width - web.ActualWidth * dpi.DpiScaleX) > 1 || Math.Abs(bounds.Height - web.ActualHeight * dpi.DpiScaleY) > 1)
+            throw new Exception("Browser native bounds did not follow its current host window and size.");
+    }
+
+    static Task NavigateBrowserAddressAsync(BrowserTileView view, CoreWebView2 core, string url)
+    {
+        var address = FindVisual<TextBox>(view);
+        return BrowserSelfTest.NavigateAsync(core, url, () =>
+        {
+            address.Text = url;
+            address.Focus();
+            var enter = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(address), Environment.TickCount, System.Windows.Input.Key.Enter)
+                { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+            address.RaiseEvent(enter);
+            if (!enter.Handled) throw new Exception("Browser address field did not handle Enter.");
+        });
+    }
+
     internal async Task RunBrowserSmokeTestAsync()
     {
         BrowserSelfTest.VerifyModel();
@@ -115,11 +161,20 @@ public partial class MainWindow
             if (cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
                 throw new Exception("Expanding recreated the browser session.");
             var popout = expandedCells[cell].Window;
+            AssertBrowserHost(view, popout);
+            await NavigateBrowserAddressAsync(view, core, first);
+            await core.ExecuteScriptAsync("window.sessionMarker=42");
+            popout.Left += 40; popout.Top += 25;
+            popout.Width -= 120; popout.Height -= 60;
+            popout.UpdateLayout();
+            await Task.Delay(100);
+            AssertBrowserHost(view, popout);
             popout.Close();
             await BrowserSelfTest.WaitUntilAsync(() => Task.FromResult(!expandedCells.ContainsKey(cell)));
             UpdateLayout();
             if (popout.IsVisible || Window.GetWindow(cell.Tile) != this)
                 throw new Exception("Closing the browser panel did not return it to the grid.");
+            AssertBrowserHost(view, this);
             if (cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
                 throw new Exception("Returning recreated the browser session.");
             foreach (bool useButton in new[] { false, true })
@@ -147,6 +202,38 @@ public partial class MainWindow
                     cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
                     throw new Exception("Maximized browser close/Return button lost the live session.");
             }
+            // Reproduce the demo workspace: a non-maximized browser expanded
+            // from a 3x2 grid, with focus and a text selection inside the page.
+            PanelChoice.SelectedIndex = 0;
+            ColumnsChoice.SelectedItem = 3; RowsChoice.SelectedItem = 2;
+            ApplyGrid(this, new RoutedEventArgs()); UpdateLayout();
+            foreach (bool useButton in new[] { true, false })
+            {
+                TogglePlayer(cell); UpdateLayout();
+                popout = expandedCells[cell].Window;
+                await NavigateBrowserAddressAsync(view, core, first);
+                await core.ExecuteScriptAsync("window.sessionMarker=42;var r=document.createRange();r.selectNodeContents(document.querySelector('h1'));var s=window.getSelection();s.removeAllRanges();s.addRange(r)");
+                await Task.Delay(100);
+                AssertBrowserHost(view, popout);
+                if (useButton)
+                {
+                    var toolbar = (DockPanel)popout.Content;
+                    toolbar.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                else
+                {
+                    var handle = new System.Windows.Interop.WindowInteropHelper(popout).Handle;
+                    Native.SendMessageTimeout(handle, 0x0112, 0xF060, 0, 2, 1000, out _);
+                }
+                try { await BrowserSelfTest.WaitUntilAsync(() => Task.FromResult(!expandedCells.ContainsKey(cell))); }
+                catch (Exception error) { throw new Exception($"3x2 browser return failed (button={useButton}); status: {Status.Text}", error); }
+                if (popout.IsVisible || Window.GetWindow(cell.Tile) != this || view.IsDisposed ||
+                    cell.BrowserView != view || await core.ExecuteScriptAsync("window.sessionMarker") != "42")
+                    throw new Exception("Focused browser return from a 3x2 grid lost its session.");
+                AssertBrowserHost(view, this);
+            }
+            ColumnsChoice.SelectedItem = 1; RowsChoice.SelectedItem = 1;
+            ApplyGrid(this, new RoutedEventArgs()); UpdateLayout();
             PanelChoice.SelectedIndex = 0;
             ColumnsChoice.SelectedItem = 1; RowsChoice.SelectedItem = 2;
             ApplyGrid(this, new RoutedEventArgs()); UpdateLayout();

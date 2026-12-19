@@ -385,7 +385,7 @@ public partial class App : Application
             window.Show(); window.UpdateLayout();
             await window.RunBrowserSmokeTestAsync();
             System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perch-browser-self-test.txt"),
-                "PASS: WebView2 local-page scrolling; zoom changes viewport; compact rendering; expand/return, caption close, maximized close and Return button preserve session; back/forward history; popup links stay in tile; URL/zoom profile round trip; grid growth preserves browser and shrink disposes only removed view; disposal and removal. Local fixtures only; Firefox and other live apps untouched.");
+                "PASS: WebView2 local-page scrolling; zoom changes viewport; compact rendering; first expansion updates native host and bounds; address-bar Enter navigation, popout move/resize, caption close, maximized close and Return button preserve session; back/forward history; popup links stay in tile; URL/zoom profile round trip; grid growth preserves browser and shrink disposes only removed view; disposal and removal. Local fixtures only; Firefox and other live apps untouched.");
         }
         catch (Exception error)
         {

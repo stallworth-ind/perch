@@ -106,10 +106,11 @@ public partial class MainWindow : Window
                 Key.F => FileMenu,
                 Key.L => LayoutMenu,
                 Key.V => ViewMenu,
+                Key.H => HelpMenu,
                 _ => null
             };
             if (menu == null) return;
-            foreach (var other in new[] { FileMenu, LayoutMenu, ViewMenu })
+            foreach (var other in new[] { FileMenu, LayoutMenu, ViewMenu, HelpMenu })
                 if (other != menu) other.IsSubmenuOpen = false;
             menu.Focus();
             menu.IsSubmenuOpen = true;
@@ -262,8 +263,10 @@ public partial class MainWindow : Window
         }
 
         DescribeWindow(new WindowInteropHelper(this).Handle, "Host native window");
-        foreach (var cell in cells.Where(IsOccupied))
+        foreach (var cell in cells)
         {
+            if (cell.EntertainmentView != null)
+                report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in Entertainment; selectedTab={cell.Panel.Entertainment[cell.Index].SelectedTab}; attachedPiP={cell.Surface.Lease != null}");
             if (cell.CalculatorView != null || cell.MovieView != null || cell.AuthenticatorView != null || cell.ChatView != null || cell.MusicView != null)
             {
                 report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: built-in {(cell.CalculatorView != null ? "Calculator" : cell.MovieView != null ? "MyMovies" : cell.AuthenticatorView != null ? "authenticator" : cell.ChatView != null ? "chat" : "MyTunes")}");
@@ -284,7 +287,17 @@ public partial class MainWindow : Window
                 report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: Roost dashboard; running={RoostRunning}; source=native Roost DLL");
                 continue;
             }
-            var lease = cell.Surface.Lease!;
+            var lease = cell.Surface.Lease;
+            if (lease == null)
+            {
+                if (cell.ToolLaunch != null)
+                    report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: starting {cell.StartingToolName}");
+                else if (cell.Panel.Assignments.TryGetValue(cell.Index, out var saved))
+                    report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: waiting for saved assignment; process={saved.ProcessName}; title={saved.Title}; tool={saved.DefaultTool}");
+                else if (cell.EntertainmentView == null)
+                    report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: no attached window");
+                continue;
+            }
             var input = Native.InputState(lease.Window.Handle);
             report.AppendLine($"  Native input: active=0x{input.Active:X}; focus=0x{input.Focus:X}; capture=0x{input.Capture:X}; independent activation={lease.KeepIndependentActivation}");
             report.AppendLine($"{cell.Panel.Name}, tile {cell.Index + 1}: {lease.Window.Title}; native={lease.IsNativeDock}; expanded={lease.IsExpanded}; passivePiP={lease.KeepPassive}");
@@ -646,6 +659,10 @@ public partial class MainWindow : Window
         options.Items.Add(roostAction); options.Items.Add(gitAction);
         options.Items.Add(new Separator { Style = (Style)FindResource("TileMenuSeparator") });
         options.Items.Add(release);
+        var closeTabSeparator = new Separator { Style = (Style)FindResource("TileMenuSeparator"), Visibility = Visibility.Collapsed };
+        var closeTab = new MenuItem { Header = "Close tab", ToolTip = "Close tab and release its contents", Visibility = Visibility.Collapsed };
+        options.Items.Add(closeTabSeparator);
+        options.Items.Add(closeTab);
         var optionsButton = new Button
         {
             Content = "\u22EF",
@@ -693,6 +710,17 @@ public partial class MainWindow : Window
         };
         content.Children.Add(surface);
         var cell = new Cell(panel, i, surface, label, hint, border, expand, header);
+        closeTab.Click += (_, _) => Guard(() =>
+        {
+            int paneIndex = panel.PaneIndex(cell.Index);
+            if (paneIndex < 0) return;
+            var pane = panel.Panes[paneIndex];
+            if (!pane.EnableTabs || pane.TabOrder.Count <= 1) return;
+            Release(cell, true);
+            pane.TabOrder.Remove(cell.Index);
+            if (pane.SelectedTab == cell.Index) pane.SelectedTab = pane.TabOrder[0];
+            panel.SyncTabSummary(); ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows();
+        });
         surface.PanelOcclusions = () => PanelOcclusions(cell);
         calculatorAction.Click += (_, _) => Guard(() => AddCalculator(cell));
         chatAction.Click += (_, _) => Guard(() => AddChat(cell));
@@ -726,6 +754,10 @@ public partial class MainWindow : Window
         if (panel.Authenticators.ContainsKey(i)) AttachNativeAuthenticator(cell);
         options.Opened += (_, _) =>
         {
+            int paneIndex = panel.PaneIndex(cell.Index);
+            var pane = paneIndex >= 0 ? panel.Panes[paneIndex] : null;
+            closeTab.Visibility = closeTabSeparator.Visibility = pane?.EnableTabs == true ? Visibility.Visible : Visibility.Collapsed;
+            closeTab.IsEnabled = pane?.TabOrder.Count > 1;
             release.IsEnabled = IsOccupied(cell) || cell.Panel.Calculators.ContainsKey(cell.Index) || cell.Panel.Entertainment.ContainsKey(cell.Index) || cell.Panel.Movies.ContainsKey(cell.Index) || cell.Panel.Authenticators.ContainsKey(cell.Index) || cell.Panel.Chats.ContainsKey(cell.Index) || cell.Panel.Assignments.ContainsKey(cell.Index) || cell.Panel.Music.ContainsKey(cell.Index) || cell.Panel.Timers.ContainsKey(cell.Index) || cell.Panel.Browsers.ContainsKey(cell.Index);
             browserAction.IsEnabled = !IsOccupied(cell);
             entertainmentAction.IsEnabled = !IsOccupied(cell);
@@ -1581,8 +1613,12 @@ public partial class MainWindow : Window
     {
         window.CommandBindings.Add(new CommandBinding(ApplicationCommands.Save, SaveProfile));
         window.CommandBindings.Add(new CommandBinding(ApplicationCommands.Open, OpenProfile));
+        window.CommandBindings.Add(new CommandBinding(RestoreAssignmentsCommand, RestoreAssignments));
+        window.CommandBindings.Add(new CommandBinding(ApplicationCommands.Help, OpenShortcutHelp));
         window.InputBindings.Add(new KeyBinding(ApplicationCommands.Save, Key.S, ModifierKeys.Control));
         window.InputBindings.Add(new KeyBinding(ApplicationCommands.Open, Key.O, ModifierKeys.Control));
+        window.InputBindings.Add(new KeyBinding(RestoreAssignmentsCommand, Key.R, ModifierKeys.Control | ModifierKeys.Shift));
+        window.InputBindings.Add(new KeyBinding(ApplicationCommands.Help, Key.F1, ModifierKeys.None));
     }
 
     void SaveProfileCore(bool saveAs)
@@ -1712,7 +1748,7 @@ public partial class MainWindow : Window
         profilePath = dialog.FileName;
         Build();
         Refresh();
-        Status.Text = "Profile loaded. Click Restore assignments to attach matching running applications.";
+        Status.Text = "Profile loaded. Press Ctrl+Shift+R or choose File > Profiles > Restore assignments to attach matching running applications.";
     });
     async void RestoreAssignments(object s, RoutedEventArgs e)
     {

@@ -41,7 +41,7 @@ internal sealed class DiagnosticsWindow : Window
             {
                 text.Text = sample();
             }
-            catch (Exception ex) { text.Text = ex.Message; }
+            catch (Exception ex) { text.Text = ex.ToString(); }
         }
         refresh.Click += (_, _) => Refresh();
         copy.Click += (_, _) =>

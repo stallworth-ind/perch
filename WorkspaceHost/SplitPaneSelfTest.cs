@@ -23,7 +23,25 @@ public partial class MainWindow
 
         AddPanel(this, new RoutedEventArgs()); UpdateLayout();
         var panel = profile.Panels.Single();
-        var original = cells.Single(); AddCalculator(original);
+        var original = cells.Single();
+        SetPaneTabMode(panel, 0, true); ConfigureDividers(panel); UpdateLayout();
+        var initialTab = (Button)((StackPanel)PaneTabStrip(panel, 0).Children[0]).Children[0];
+        var initialMenu = initialTab.ContextMenu;
+        initialMenu.PlacementTarget = initialTab;
+        initialMenu.IsOpen = true;
+        try
+        {
+            if (!ReferenceEquals(initialMenu, original.Header.ContextMenu) ||
+                initialMenu.Items.OfType<MenuItem>().Single(item => (string)item.Header == "Close tab").IsEnabled)
+                throw new Exception("Initial tab did not expose tile actions or allowed closing the only tab.");
+            var calculatorAction = initialMenu.Items.OfType<MenuItem>().Single(item => (string)item.Header == "Add _calculator");
+            if (!calculatorAction.IsEnabled) throw new Exception("Initial empty tab cannot add content.");
+            calculatorAction.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        }
+        finally { initialMenu.IsOpen = false; }
+        if (original.CalculatorView == null || panel.Panes[0].TabOrder.Count != 1)
+            throw new Exception("Initial tab required a replacement tab to add content.");
+        SetPaneTabMode(panel, 0, false); ConfigureDividers(panel);
         var originalView = original.CalculatorView;
         Exception? dialogFailure = null;
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -85,7 +103,7 @@ public partial class MainWindow
             panel.Panes[0].SelectedTab != topSelected || extra.CalculatorView != extraView)
             throw new Exception("Lower tabs changed the other pane or exceeded the five-tab limit.");
         var closingTab = (Button)((StackPanel)PaneTabStrip(panel, 1).Children[4]).Children[0];
-        ((MenuItem)closingTab.ContextMenu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        closingTab.ContextMenu.Items.OfType<MenuItem>().Single(item => (string)item.Header == "Close tab").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         var proportionsBeforeApply = panel.RowProportions.ToArray();
         ApplyGrid(this, new RoutedEventArgs());
         if (!panel.RowProportions.SequenceEqual(proportionsBeforeApply))

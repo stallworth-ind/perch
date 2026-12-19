@@ -65,15 +65,9 @@ public partial class MainWindow
                     ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows();
                 };
                 header.Children.Add(select);
-                var menu = new ContextMenu();
-                var close = new MenuItem { Header = "Close tab", ToolTip = "Close tab and release its contents", IsEnabled = pane.TabOrder.Count > 1 };
-                close.Click += (_, _) => Guard(() =>
-                {
-                    Release(cell, true); pane.TabOrder.Remove(slot);
-                    if (pane.SelectedTab == slot) pane.SelectedTab = pane.TabOrder[0];
-                    panel.SyncTabSummary(); ConfigurePanelTabs(panel); UpdateLayout(); ResizeDockedWindows();
-                });
-                menu.Items.Add(close); select.ContextMenu = menu; strip.Children.Add(header);
+                select.ContextMenu = cell.Header.ContextMenu;
+                select.ToolTip = "Select tab. Right-click to assign an application, add a tool, or close the tab.";
+                strip.Children.Add(header);
             }
             if (pane.TabOrder.Count >= 5) continue;
             var add = new Button { Content = "+", ToolTip = "Add tab to this pane", Padding = new Thickness(8, 0, 8, 0) };
@@ -115,7 +109,7 @@ public partial class MainWindow
         if (native.Surface.Lease != lease || Grid.GetColumnSpan(native.Tile) != 1)
             throw new Exception("Tabbed Expand/Return lost the native tile.");
         var lastTab = (Button)((StackPanel)PaneTabStrip(panel, 0).Children[4]).Children[0];
-        ((MenuItem)lastTab.ContextMenu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        lastTab.ContextMenu.Items.OfType<MenuItem>().Single(item => (string)item.Header == "Close tab").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (pane.TabOrder.Count != 4 || PaneTabStrip(panel, 0).Children.OfType<Button>().Count() != 1)
             throw new Exception("Closing a tab did not restore the add button.");
         var saved = System.Text.Json.JsonSerializer.Deserialize<Profile>(System.Text.Json.JsonSerializer.Serialize(profile))!;

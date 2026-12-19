@@ -5,6 +5,7 @@ Roost/build/
 # Retired local build output
 Omni/build/
 **/artifacts/
+/.artifacts/
 **/__pycache__/
 *.py[cod]
 .vs/

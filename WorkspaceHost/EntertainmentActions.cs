@@ -47,6 +47,16 @@ public partial class MainWindow
         AddEntertainment(cell); UpdateLayout();
         var view = cell.EntertainmentView!;
         var settings = cell.Panel.Entertainment[cell.Index];
+        if (!BuildWindowDiagnostics().Contains("built-in Entertainment"))
+            throw new Exception("Diagnostics did not describe Entertainment without an attached PiP window.");
+        var pending = cells.First(c => c != cell);
+        pending.ToolLaunch = new object();
+        try
+        {
+            if (!BuildWindowDiagnostics().Contains("starting Git Bash"))
+                throw new Exception("Diagnostics did not describe a pending tool launch.");
+        }
+        finally { pending.ToolLaunch = null; }
         settings.Music.Folder = @"C:\EntertainmentFixture";
         string handlePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".handle");
         using (var fixture = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
@@ -60,6 +70,9 @@ public partial class MainWindow
                 Native.ShowWindow(handle, 8);
                 Attach(cell, new WindowInfo(handle, "Picture-in-Picture", "firefox"));
                 var lease = cell.Surface.Lease;
+                string diagnostics = BuildWindowDiagnostics();
+                if (!diagnostics.Contains("built-in Entertainment") || !diagnostics.Contains("Assigned window"))
+                    throw new Exception("Entertainment diagnostics lost its attached PiP window details.");
                 foreach (int tab in new[] { 1, 2, 0 })
                 {
                     view.Select(tab); UpdateLayout(); ResizeDockedWindows();

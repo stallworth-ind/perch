@@ -1,0 +1,52 @@
+# Perch demo page
+
+This static page uses Report Foundation's shared theme and semantic colors.
+Its content and media belong to Perch; no changes to the report showcase API
+are required for this demo. The public address `https://stallworth-ind.github.io/perch/`
+already serves the README through Jekyll. This draft has not replaced the live page.
+See [the Report Foundation assessment](REPORT-FOUNDATION-REVIEW.md) for shared
+renderer needs and the publication work remaining.
+
+## Local preview
+
+Install the sibling Report Foundation checkout in the Python environment:
+
+```powershell
+python -m pip install -e ../report-foundation
+python docs/site/build_site.py
+python -m http.server 8014 --directory .artifacts/perch-site
+```
+
+Open `http://localhost:8014`. The build copies the original local Demo 0.14.0
+recording into the preview output. It does not modify the recording.
+Output is generated under `.artifacts/perch-site`; do not commit that directory.
+`demo-poster.jpg` is a still captured at 02:45 in the Demo 0.14.0 recording.
+
+The default gallery uses the two Demo 0.14.0 screenshots in
+`docs/images/demo-0.14.0`: Borderlands 2 and Football Head Coach 27.
+Override them by repeating `--screenshot`:
+
+```powershell
+python docs/site/build_site.py --screenshot docs/images/demo-0.14.0/perch-demo-0.14.0-borderlands2.png --screenshot docs/images/demo-0.14.0/perch-demo-0.14.0-fhc27.png
+```
+
+The default build supplies descriptive captions for both layouts. Explicit
+screenshot arguments use numbered Demo 0.14.0 layout captions.
+
+## Preparing publication
+
+The original recording is approximately 158 MB. Host it separately, for example
+as a release asset, and build into a fresh directory using its actual HTTPS URL:
+
+```powershell
+python docs/site/build_site.py --output .artifacts/perch-publish --video-url https://example.com/perch-demo-0.14.0.mp4
+```
+
+The URL above is an example, not a published recording. Check playback from
+the chosen host before publishing. Only the generated page, icon, screenshots,
+and `.nojekyll` belong in the Pages artifact. Publishing is a separate step;
+this script does not upload media, configure Pages, or deploy the site.
+
+The page prominently states that further Perch development is on hold until
+CodeViz supports additional languages and links to the existing CodeViz examples
+in `stallworth-public`. The demo post is deferred to December 19, 2026.

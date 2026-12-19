@@ -1,9 +1,11 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace WorkspaceHost;
@@ -17,6 +19,18 @@ internal sealed class BrowserTileView : UserControl, IDisposable
     readonly Button back, forward, zoom;
     Task? initialization;
     bool disposed;
+    Window? browserHost;
+    // WebView2 1.0.4370.26 does not update its native controller's parent when
+    // the composition control moves between WPF windows. The SDK exposes no
+    // public controller accessor; keep this workaround tied to the pinned SDK.
+    // https://github.com/MicrosoftEdge/WebView2Feedback/issues/5398
+    static readonly FieldInfo webBaseField = typeof(WebView2CompositionControl)
+        .GetField("m_webview2Base", BindingFlags.Instance | BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException("The WebView2 host workaround needs updating for this SDK.");
+    static readonly PropertyInfo controllerProperty = webBaseField.FieldType
+        .GetProperty("CoreWebView2Controller", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException("The WebView2 controller accessor changed in this SDK.");
+    CoreWebView2Controller? Controller => (CoreWebView2Controller?)controllerProperty.GetValue(webBaseField.GetValue(web));
     public event Action? TitleChanged;
     public string PageTitle => web.CoreWebView2?.DocumentTitle is { Length: > 0 } title ? title : "Web browser";
     internal CoreWebView2 Core => web.CoreWebView2;
@@ -65,6 +79,8 @@ internal sealed class BrowserTileView : UserControl, IDisposable
         controls.Children.Add(status);
         DockPanel.SetDock(controls, Dock.Top); root.Children.Add(controls);
         root.Children.Add(web); Content = root;
+        PresentationSource.AddSourceChangedHandler(web, BrowserSourceChanged);
+        web.SizeChanged += (_, _) => SyncBrowserHost();
         web.ZoomFactorChanged += (_, _) =>
         {
             if (disposed) return;
@@ -73,7 +89,7 @@ internal sealed class BrowserTileView : UserControl, IDisposable
         };
         Loaded += async (_, _) =>
         {
-            try { await InitializeAsync(); }
+            try { await InitializeAsync(); SyncBrowserHost(); }
             catch (Exception error) { ShowError(error); }
         };
         PreviewKeyDown += (_, e) =>
@@ -83,6 +99,40 @@ internal sealed class BrowserTileView : UserControl, IDisposable
         };
         UpdateNavigation();
         SetZoom(settings.Zoom);
+    }
+
+    void BrowserSourceChanged(object sender, SourceChangedEventArgs e) => SyncBrowserHost();
+
+    void BrowserHostMoved(object? sender, EventArgs e)
+    {
+        if (!disposed) Controller?.NotifyParentWindowPositionChanged();
+    }
+
+    void SyncBrowserHost()
+    {
+        if (disposed || PresentationSource.FromVisual(web) is not HwndSource source ||
+            source.RootVisual is not UIElement root || Controller is not { } controller)
+            return;
+        var host = Window.GetWindow(web);
+        if (browserHost != host)
+        {
+            if (browserHost != null) browserHost.LocationChanged -= BrowserHostMoved;
+            browserHost = host;
+            if (browserHost != null) browserHost.LocationChanged += BrowserHostMoved;
+        }
+        bool changed = controller.ParentWindow != source.Handle;
+        if (changed) controller.ParentWindow = source.Handle;
+        // Recalculate in the new HWND's client coordinates, preserving the live
+        // controller, page, history, and session rather than recreating them.
+        if (web.ActualWidth > 0 && web.ActualHeight > 0)
+        {
+            var origin = web.TranslatePoint(new Point(), root);
+            var dpi = VisualTreeHelper.GetDpi(web);
+            var bounds = new System.Drawing.Rectangle((int)(origin.X * dpi.DpiScaleX), (int)(origin.Y * dpi.DpiScaleY),
+                Math.Max(1, (int)(web.ActualWidth * dpi.DpiScaleX)), Math.Max(1, (int)(web.ActualHeight * dpi.DpiScaleY)));
+            if (controller.Bounds != bounds) { controller.Bounds = bounds; changed = true; }
+        }
+        if (changed) controller.NotifyParentWindowPositionChanged();
     }
 
     static Button ActionButton(string text, string tip, Action action)
@@ -105,6 +155,7 @@ internal sealed class BrowserTileView : UserControl, IDisposable
     {
         await web.EnsureCoreWebView2Async();
         if (disposed) return;
+        SyncBrowserHost();
         var core = web.CoreWebView2;
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = true;
@@ -147,6 +198,7 @@ internal sealed class BrowserTileView : UserControl, IDisposable
             await InitializeAsync();
             if (disposed) return;
             address.Text = url == "about:blank" ? "" : url;
+            SyncBrowserHost();
             web.CoreWebView2.Navigate(url);
             web.Focus();
         }
@@ -178,6 +230,9 @@ internal sealed class BrowserTileView : UserControl, IDisposable
     {
         if (disposed) return;
         disposed = true;
+        PresentationSource.RemoveSourceChangedHandler(web, BrowserSourceChanged);
+        if (browserHost != null) browserHost.LocationChanged -= BrowserHostMoved;
+        browserHost = null;
         web.Dispose();
     }
 }

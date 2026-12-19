@@ -13,7 +13,7 @@
                         <MenuItem Header="Save _as..." Click="SaveProfileAs" />
                         <MenuItem Header="_Rename..." Click="RenameProfile" />
                         <Separator Style="{StaticResource TileMenuSeparator}" />
-                        <MenuItem Header="_Restore assignments" Click="RestoreAssignments" />
+                        <MenuItem Header="_Restore assignments" Click="RestoreAssignments" InputGestureText="Ctrl+Shift+R" />
                     </MenuItem>
                     <Separator Style="{StaticResource TileMenuSeparator}" />
                     <MenuItem Header="_Eject" Click="ExitApp" />
@@ -62,6 +62,10 @@
                         <Separator Style="{StaticResource TileMenuSeparator}" />
                         <MenuItem x:Name="RoostWatchButton" Header="Start Roost watch" Click="ToggleRoostWatch" />
                     </MenuItem>
+                </MenuItem>
+                <MenuItem Header="_Help" x:Name="HelpMenu" ToolTip="Help (Ctrl+H)">
+                    <MenuItem.HeaderTemplate><DataTemplate><TextBlock><Run Text="H" TextDecorations="Underline" /><Run Text="elp" /></TextBlock></DataTemplate></MenuItem.HeaderTemplate>
+                    <MenuItem Header="_Keyboard shortcuts" Click="OpenShortcutHelp" InputGestureText="F1" />
                 </MenuItem>
             </Menu>
         </DockPanel>

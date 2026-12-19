@@ -219,7 +219,7 @@ An **unfinished** label means the request did not complete. The draft is restore
 
 Choose **View > Tools > Web browser** to add a browser to an empty tile (or create a panel when needed). You can also use **tile menu > Add web browser** on any empty tile. Enter an address or search and press Enter. Back, Forward, Reload, and zoom controls stay above the page. The page scrolls inside the tile; zoom out to fit more content without wrapping a full browser window inside Perch.
 
-Use **Expand** from the tile menu, or double-click its title, for a larger browser. Returning keeps the same page, history, and session. Save the profile to retain the current URL and zoom. Browser cookies and site data use Perch's own local browser folder, separate from Firefox. Links that request a new window open in the same tile.
+Use **Expand** from the tile menu, or double-click its title, for a larger browser. Use **Return to grid** or the expanded window's **X** to return it. The native browser host and viewport follow the current window from the first expansion, including after address-bar navigation and resizing. Returning keeps the same page, history, and session. Save the profile to retain the current URL and zoom. Browser cookies and site data use Perch's own local browser folder, separate from Firefox. Links that request a new window open in the same tile.
 
 The browser uses Microsoft WebView2 and requires Windows 10 version 1809 or newer and the Edge WebView2 Runtime. A missing-runtime message appears in the tile; install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and retry Reload. Hosted Firefox still supports Expand as before.
 
