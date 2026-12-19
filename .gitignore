@@ -6,6 +6,8 @@ Roost/build/
 Omni/build/
 **/artifacts/
 /.artifacts/
+/docs/images/demo-0.14.0/*.mp4
+!/docs/images/demo-0.14.0/Perch-Desktop-Demo-0.14.0.mp4
 **/__pycache__/
 *.py[cod]
 .vs/

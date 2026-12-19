@@ -8,7 +8,7 @@ import argparse
 from html import escape
 from pathlib import Path
 import shutil
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from report_foundation.styles import build_report_css
 
@@ -20,14 +20,16 @@ SOURCE = Path(__file__).resolve().parent
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / ".artifacts/perch-site")
-    parser.add_argument("--video-url", help="Published HTTPS video URL; otherwise copy the local demo for preview.")
+    parser.add_argument("--video", type=Path,
+                        default=ROOT / "docs/images/demo-0.14.0/Perch-Desktop-Demo-0.14.0.mp4",
+                        help="Local MP4 recording to include in the showcase.")
     parser.add_argument("--screenshot", type=Path, action="append", default=[],
                         help="Layout screenshot to include; repeat for multiple images.")
     args = parser.parse_args()
-    if args.video_url:
-        parsed = urlsplit(args.video_url)
-        if parsed.scheme != "https" or not parsed.netloc or any(ord(c) < 32 for c in args.video_url):
-            parser.error("--video-url must be an absolute HTTPS URL")
+    if not args.video.is_file() or args.video.suffix.lower() != ".mp4":
+        parser.error(f"Video must be an existing MP4: {args.video}")
+    if args.video.stat().st_size >= 100_000_000:
+        parser.error("Video must be smaller than 100 MB for this repository's showcase.")
     screenshots = [(path.resolve(), f"Demo 0.14.0 workspace layout {index}")
                    for index, path in enumerate(args.screenshot, 1)]
     if not screenshots:
@@ -40,20 +42,15 @@ def main() -> None:
     for path, _ in screenshots:
         if not path.is_file() or path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
             parser.error(f"Screenshot must be an existing PNG, JPEG, or WebP image: {path}")
-    videos = sorted((ROOT / "docs/images/demo-0.14.0").glob("*.mp4"))
-    if not args.video_url and len(videos) != 1:
-        parser.error("Supply --video-url or place exactly one MP4 in docs/images/demo-0.14.0")
 
     output = args.output.resolve()
     media = output / "media"
     media.mkdir(parents=True, exist_ok=True)
-    if args.video_url:
-        video_url = args.video_url
-    else:
-        shutil.copyfile(videos[0], media / "perch-demo-0.14.0.mp4")
-        video_url = "media/perch-demo-0.14.0.mp4"
+    shutil.copyfile(args.video, media / "perch-demo-0.14.0.mp4")
+    # The gallery's first layout also provides a lightweight player preview.
+    poster = f"media/layout-1{screenshots[0][0].suffix.lower()}"
+    (media / "demo-poster.jpg").unlink(missing_ok=True)
     shutil.copyfile(ROOT / "WorkspaceHost/Assets/perch.png", media / "perch.png")
-    shutil.copyfile(SOURCE / "demo-poster.jpg", media / "demo-poster.jpg")
     figures = []
     for index, (path, caption) in enumerate(screenshots, 1):
         name = f"layout-{index}{path.suffix.lower()}"
@@ -66,13 +63,12 @@ def main() -> None:
                + '<div class="layouts">' + ''.join(figures) + '</div></section>') if figures else ""
     template = (SOURCE / "page.html").read_text(encoding="utf-8")
     css = build_report_css(extra_css=(SOURCE / "site.css").read_text(encoding="utf-8"))
-    page = template.replace("{{css}}", css).replace("{{video_url}}", escape(video_url, quote=True))
+    page = template.replace("{{css}}", css)
+    page = page.replace("{{poster}}", poster)
     page = page.replace("{{gallery}}", gallery)
     (output / "index.html").write_text(page, encoding="utf-8")
     (output / ".nojekyll").touch()
     print(f"Built {output / 'index.html'}")
-    if not args.video_url:
-        print("Local preview includes the original recording. Use --video-url for the published build.")
 
 
 if __name__ == "__main__":

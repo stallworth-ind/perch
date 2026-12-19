@@ -18,8 +18,8 @@ h1 { font-family: var(--report-font-title); font-size: clamp(2.5rem, 6vw, 4.8rem
 .button:hover { background: var(--report-workspace); }
 h2 { font-size: 1.4rem; letter-spacing: -.02em; }
 .section-heading span, .caption, figcaption, .gallery-note { color: var(--report-text-muted); font-size: .9rem; }
-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--report-surface); border: 1px solid var(--report-border); border-radius: 18px; }
 .caption { line-height: 1.7; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--report-surface); border: 1px solid var(--report-border); border-radius: 18px; }
 section { scroll-margin-top: 24px; }
 #layouts { margin-top: 56px; }
 .layouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }

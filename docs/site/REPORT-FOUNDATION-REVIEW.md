@@ -4,7 +4,7 @@
 
 `report_foundation.styles.build_report_css()` already provides the common dark
 theme, typography, surfaces, borders, and semantic color variables. The demo
-uses those variables for responsive navigation, the video player, the layout
+uses those variables for responsive navigation, the video player, and the layout
 gallery, feature descriptions, and the development notice. It embeds CSS into
 the generated HTML and needs no frontend framework or external fonts.
 
@@ -22,7 +22,7 @@ That renderer currently assumes:
 - Project history and report resource sections are always present.
 - The status passed to the index API appears inside collapsed build details.
 
-A product demo needs a playable video, full-size screenshot links with captions,
+This product demo needs a playable recording, full-size screenshot links with captions,
 project artwork, suitable section labels, and a prominent development status.
 Passing Perch content to the report showcase would not provide those behaviors.
 
@@ -34,7 +34,7 @@ media paths, and development status in the consuming project.
 
 The shared renderer should support project branding, optional navigation and
 sections, a visible status notice, image galleries with alt text and captions,
-and native video with controls, an optional poster, and a fallback link. Validate
+and optional media sections. Validate
 media URLs and escape project text as the index renderer already does for links.
 Preserve the existing report renderer defaults and test them for compatibility.
 
@@ -44,7 +44,7 @@ before adding a shared API or changing the Workbench site.
 
 ## Demo content and remaining publication work
 
-The local HTML embeds the Demo 0.14.0 recording and two Demo 0.14.0 screenshots:
+The local HTML includes the shorter Demo 0.14.0 recording and two screenshots:
 Borderlands 2 with its browser map, and six Football Head Coach 27 windows with
 workspace tools. The development pause appears near the top and in a dedicated
 status section, with a link to CodeViz examples in `stallworth-public`.
@@ -54,16 +54,16 @@ deployment, confirm its configured Pages source and publish the generated
 `index.html` and media there, or use a Pages artifact workflow. Do not assume
 the repository's root or `docs` directory is the configured source.
 
-The local preview includes the roughly 158 MB original video. For publication,
-choose a video host, verify browser playback, and build with `--video-url` into
-a fresh output directory. The script creates `.nojekyll` alongside the HTML.
-No media uploads, repository pushes, or deployment are part of this local demo.
+The site includes the silent 81,004,580-byte recording, screenshots, and the Perch icon;
+the older, larger recording stays local and ignored. Build into a fresh output directory for publication. The script creates
+`.nojekyll` alongside the HTML. No media uploads, repository pushes, or deployment
+are part of this local demo.
 
 ## Demo verification
 
-Checked the generated page in installed Chrome at 1440px desktop and 390px phone
-widths: no horizontal overflow, images load, internal navigation resolves, and
-no page script errors occur. Local recording playback advances successfully;
-the video reports 1920 x 1080 dimensions and a duration of about 184 seconds.
-The player uses a still from the recording as its poster and does not autoplay.
-The published video host will need its own playback check once selected.
+Verified local Chrome playback of the selected recording (1920 x 1080, about
+135 seconds), image loading, and no horizontal overflow at 1440px and 390px
+widths. Verified all internal navigation and local media references in the
+generated HTML and confirmed the copied recording matches the source.
+The player uses native controls, a gallery screenshot as its poster, and
+`preload="none"` so the recording loads when the visitor starts playback.
