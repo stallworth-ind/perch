@@ -3,7 +3,8 @@
 This static page uses Report Foundation's shared theme and semantic colors.
 Its content and media belong to Perch; no changes to the report showcase API
 are required for this demo. The public address `https://stallworth-ind.github.io/perch/`
-already serves the README through Jekyll. This draft has not replaced the live page.
+serves the README through Jekyll until the generated showcase is published and
+selected as the Pages source.
 See [the Report Foundation assessment](REPORT-FOUNDATION-REVIEW.md) for shared
 renderer needs and the publication work remaining.
 
@@ -46,9 +47,17 @@ Build the video and screenshot showcase into a fresh output directory:
 python docs/site/build_site.py --output .artifacts/perch-publish
 ```
 
-Only the generated page, icon, recording, screenshots, and `.nojekyll` belong in the Pages
-artifact. Publishing is a separate step; this script does not configure Pages
-or deploy the site. No video host is required.
+Only the generated page, icon, recording, screenshots, and `.nojekyll` belong in
+the Pages artifact. The updated `perch-pipeline` job can generate this site and
+publish it to `gh-pages` when `PUBLISH_SITE` is checked. It adds a public
+`build.json` with the source tag and commit revisions. The site builder itself
+does not deploy anything. No separate video host is required.
+
+The existing Jenkins job must first be updated from the Pipelines job template;
+committing that template alone does not reconfigure Jenkins. See the
+[Perch Jenkins setup](https://github.com/stallworth-ind/pipelines/blob/main/jenkins/jobs/perch-windows-agent.md#publish-the-demo-website-from-jenkins)
+for parameters, credentials, and publication steps. After the first publication,
+configure Perch **Settings > Pages** to deploy from `gh-pages`, `/ (root)`.
 
 The page prominently states that further Perch development is on hold until
 CodeViz supports additional languages and links to the existing CodeViz examples

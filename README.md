@@ -304,9 +304,9 @@ Perch organizes running Windows applications. Launch an application normally, as
 
 ### Jenkins
 
-The `perch-pipeline` Windows job is configured to check out `main` and record the resolved commit SHA in the build description. It builds and tests the native Roost backend, compiles WorkspaceHost in Release configuration, and runs the Authenticator library tests. It archives the desktop build output and native test logs. The job currently uses an inline Pipeline script maintained in the separate Pipelines repository; it does not use that repository's shared Python project workflow.
+The `perch-pipeline` Windows job defaults to `main`; the updated job template also accepts `PROJECT_TAG` and `PROJECT_REVISION` to build a tag and verify its exact commit. It records the selected revision in the build description, builds and tests the native Roost backend, compiles WorkspaceHost in Release configuration, and runs the Authenticator library tests. It archives the desktop build output and native test logs. The job uses an inline Pipeline script maintained in the separate Pipelines repository; it does not use that repository's shared Python project workflow.
 
-Desktop UI fixtures are explicitly skipped by the project job because they require an interactive Windows session. Local builds and downloaded Jenkins artifacts have been manually verified with the main UI self-test and Authenticator UI checks. Release publishing and the downstream desktop test job are not configured by the current project job.
+Desktop UI fixtures are explicitly skipped by the project job because they require an interactive Windows session. Local builds and downloaded Jenkins artifacts have been manually verified with the main UI self-test and Authenticator UI checks. The updated template can build the demo website with `BUILD_SITE` and publish it to `gh-pages` with `PUBLISH_SITE`; the live Jenkins job and GitHub Pages source must first be configured. See [site publication](docs/site/README.md). GitHub release uploads and the downstream desktop test job remain separate.
 
 ### Local checks
 
